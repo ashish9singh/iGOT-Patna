@@ -162,7 +162,7 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
           {isHi ? 'आधिकारिक समस्या रिपोर्टिंग' : 'Official Issue Submission'}
         </p>
         <h1 className="mt-1 text-2xl sm:text-3xl font-bold text-[#0F2A4A] tracking-tight">
-          {isHi ? 'शिक्षक या कर्मी समस्या रिपोर्ट दर्ज करें' : 'Submit a Teaching or Staff Issue'}
+          {isHi ? 'शिक्षक या कर्मी समस्या दर्ज करें' : 'Submit a Teaching or Staff Issue'}
         </h1>
         <p className="mt-2 text-sm text-slate-600 max-w-2xl leading-relaxed">
           {isHi ? (
