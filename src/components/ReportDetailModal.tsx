@@ -132,6 +132,10 @@ export function ReportDetailModal({
     { label: isHi ? 'विद्यालय का नाम' : 'School Name', value: report.schoolName },
     { label: isHi ? 'प्रखंड (Block)' : 'Block', value: report.block },
     {
+      label: isHi ? 'समस्या का विवरण' : 'Problem Description',
+      value: report.problemDescription || '—',
+    },
+    {
       label: isHi ? 'निजी फ़ाइल आईडी' : 'Private File ID',
       value: report.screenshotFileId,
       mono: true,

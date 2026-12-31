@@ -239,6 +239,7 @@ export async function submitTeacherReport(
       udiseCode: values.udiseCode,
       schoolName: values.schoolName,
       block: values.block,
+      problemDescription: values.problemDescription,
       turnstileToken,
       screenshot: {
         base64Data: screenshot.base64Data,

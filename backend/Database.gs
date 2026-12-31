@@ -30,6 +30,7 @@ var REPORT_HEADERS = [
   'Submission_Status',
   'Admin_Remarks',
   'Last_Updated',
+  'Problem_Description',
 ];
 
 var LOG_HEADERS = ['Timestamp', 'Admin_Email', 'Action', 'Reference_No', 'Details'];
@@ -96,6 +97,14 @@ function createRequiredSheets(spreadsheet) {
 
   // 1. Teacher_Reports
   var reportsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.REPORTS, REPORT_HEADERS);
+  // Ensure newly added columns (e.g. Q: Problem_Description) exist on older sheets
+  if (reportsSheet.getLastColumn() < REPORT_HEADERS.length) {
+    for (var col = reportsSheet.getLastColumn() + 1; col <= REPORT_HEADERS.length; col++) {
+      var headerCell = reportsSheet.getRange(1, col);
+      headerCell.setValue(REPORT_HEADERS[col - 1]);
+      headerCell.setFontWeight('bold');
+    }
+  }
   // Columns D (4: Mobile_Number) and J (10: UDISE_Code) stored strictly as plain TEXT
   reportsSheet.getRange('D:D').setNumberFormat('@');
   reportsSheet.getRange('J:J').setNumberFormat('@');
@@ -263,7 +272,12 @@ function saveTeacherReport(data, referenceNo, screenshotFileId) {
     'Pending',
     '',
     nowIso,
+    escapeFormulaCell_(data.problemDescription || ''),
   ];
+
+  if (sheet.getLastColumn() < REPORT_HEADERS.length) {
+    sheet.getRange(1, 17).setValue('Problem_Description').setFontWeight('bold');
+  }
 
   var nextRow = sheet.getLastRow() + 1;
   sheet.getRange(nextRow, 4).setNumberFormat('@');

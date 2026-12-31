@@ -27,6 +27,7 @@ function rowToReportObject_(row) {
     submissionStatus: String(row[13] || 'Pending'),
     adminRemarks: String(row[14] || ''),
     lastUpdated: row[15] instanceof Date ? row[15].toISOString() : String(row[15] || ''),
+    problemDescription: String(row[16] || ''),
   };
 }
 
@@ -34,7 +35,8 @@ function getAllReports_() {
   var ss = getSpreadsheet_();
   var sheet = ss.getSheetByName(SHEET_NAMES.REPORTS);
   if (!sheet || sheet.getLastRow() <= 1) return [];
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 16).getValues();
+  var colCount = Math.max(17, sheet.getLastColumn());
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
   return values.map(rowToReportObject_).reverse(); // Newest first
 }
 
@@ -91,7 +93,8 @@ function searchReports(filters) {
         r.teacherName.toLowerCase().indexOf(q) !== -1 ||
         r.mobileNumber.indexOf(q) !== -1 ||
         r.udiseCode.indexOf(q) !== -1 ||
-        r.schoolName.toLowerCase().indexOf(q) !== -1;
+        r.schoolName.toLowerCase().indexOf(q) !== -1 ||
+        r.problemDescription.toLowerCase().indexOf(q) !== -1;
       if (!hit) return false;
     }
     if (block && r.block !== block) return false;
@@ -139,7 +142,8 @@ function updateReportStatus(referenceNo, newStatus, adminRemarks, adminEmail) {
       return { success: false, error: 'Report not found.' };
     }
 
-    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 16).getValues();
+    var colCount = Math.max(17, sheet.getLastColumn());
+    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
     for (var i = 0; i < values.length; i++) {
       if (String(values[i][0]) === target) {
         var rowIndex = i + 2;
@@ -158,7 +162,7 @@ function updateReportStatus(referenceNo, newStatus, adminRemarks, adminEmail) {
         );
         refreshDashboardDataSheet_();
 
-        var updatedRow = sheet.getRange(rowIndex, 1, 1, 16).getValues()[0];
+        var updatedRow = sheet.getRange(rowIndex, 1, 1, colCount).getValues()[0];
         return { success: true, data: rowToReportObject_(updatedRow) };
       }
     }

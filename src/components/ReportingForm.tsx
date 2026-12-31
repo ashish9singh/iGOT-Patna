@@ -39,6 +39,7 @@ const INITIAL_VALUES: ReportFormValues = {
   udiseCode: '',
   schoolName: '',
   block: '',
+  problemDescription: '',
 };
 
 const INPUT_BASE =
@@ -177,6 +178,11 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
               screenshots are stored privately and accessible only to authorized administrators.
             </>
           )}
+        </p>
+        <p className="mt-2.5 inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-amber-950">
+          {isHi
+            ? 'कृपया फ़ॉर्म केवल अंग्रेज़ी (English) में भरें। (Please fill the form in English only.)'
+            : 'Please fill the form in English only.'}
         </p>
       </div>
 
@@ -639,11 +645,70 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
                 {isHi ? 'खंड ग (Section C)' : 'Section C'}
               </div>
               <h2 id="section-c-heading" className="text-lg font-bold text-[#0F2A4A]">
-                {isHi ? 'समस्या / त्रुटि का स्क्रीनशॉट' : 'Problem / Error Screenshot'}
+                {isHi
+                  ? 'समस्या / त्रुटि का विवरण व स्क्रीनशॉट'
+                  : 'Problem / Error Description & Screenshot'}
               </h2>
             </div>
 
             <div className="space-y-6">
+              {/* 10. Problem Description */}
+              <div>
+                <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="field-problemDescription"
+                    className="block text-sm font-semibold text-slate-900"
+                  >
+                    {isHi ? '10. समस्या का विवरण (Problem Description)' : '10. Problem Description'}{' '}
+                    <span className="text-red-700">*</span>
+                  </label>
+                  <span className="text-xs text-slate-500 tabular-data">
+                    {values.problemDescription.length}/1000
+                  </span>
+                </div>
+                <textarea
+                  id="field-problemDescription"
+                  rows={4}
+                  maxLength={1000}
+                  placeholder={
+                    isHi
+                      ? 'Describe your issue clearly in English (e.g., attendance not marking, salary issue, portal error)...'
+                      : 'Describe your issue clearly in English (e.g., attendance not marking, salary issue, portal error)...'
+                  }
+                  value={values.problemDescription}
+                  onChange={(e) => updateField('problemDescription', e.target.value)}
+                  onBlur={() =>
+                    updateField(
+                      'problemDescription',
+                      values.problemDescription.replace(/\s+/g, ' ').trim(),
+                    )
+                  }
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.problemDescription)}
+                  aria-describedby={
+                    errors.problemDescription
+                      ? 'err-problemDescription'
+                      : 'help-problemDescription'
+                  }
+                  className={`${INPUT_BASE} resize-y min-h-[108px] ${inputBorder(errors.problemDescription)}`}
+                />
+                {errors.problemDescription ? (
+                  <p
+                    id="err-problemDescription"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-red-700"
+                  >
+                    {errors.problemDescription}
+                  </p>
+                ) : (
+                  <p id="help-problemDescription" className="mt-1 text-xs text-slate-500">
+                    {isHi
+                      ? 'कम से कम 10 अक्षरों में अपनी समस्या केवल अंग्रेज़ी (English) में संक्षेप व स्पष्ट रूप से लिखें।'
+                      : 'Briefly and clearly explain your issue in English (minimum 10 characters).'}
+                  </p>
+                )}
+              </div>
+
               <ScreenshotUploader
                 language={language}
                 value={screenshot}

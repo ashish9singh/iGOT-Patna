@@ -359,6 +359,7 @@ export async function submitReportSandbox(
       submissionStatus: 'Pending',
       adminRemarks: '',
       lastUpdated: nowIso,
+      problemDescription: values.problemDescription,
     };
 
     existingReports.unshift(newReport);
@@ -443,7 +444,8 @@ export function searchSandboxReports(
           r.teacherName.toLowerCase().includes(q) ||
           r.mobileNumber.includes(q) ||
           r.udiseCode.includes(q) ||
-          r.schoolName.toLowerCase().includes(q);
+          r.schoolName.toLowerCase().includes(q) ||
+          (r.problemDescription ?? '').toLowerCase().includes(q);
         if (!matchesQuery) return false;
       }
       if (filters.block && r.block !== filters.block) return false;

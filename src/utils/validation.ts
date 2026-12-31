@@ -230,6 +230,7 @@ export function validateReportFormFields(
   const udiseCode = values.udiseCode.replace(/\D/g, '').trim();
   const schoolName = toProperCasePreservingAbbreviations(sanitizePlainText(values.schoolName, 160));
   const block = toProperCasePreservingAbbreviations(sanitizePlainText(values.block, 80));
+  const problemDescription = sanitizePlainText(values.problemDescription, 1000);
 
   if (!teacherName) {
     errors.teacherName = isHi
@@ -305,6 +306,20 @@ export function validateReportFormFields(
       : 'Please select or enter a valid block.';
   }
 
+  if (!problemDescription) {
+    errors.problemDescription = isHi
+      ? 'समस्या का विवरण अनिवार्य है।'
+      : 'Problem description is required.';
+  } else if (problemDescription.length < 10) {
+    errors.problemDescription = isHi
+      ? 'कृपया समस्या का विवरण कम से कम 10 अक्षरों में लिखें।'
+      : 'Please describe the problem in at least 10 characters.';
+  } else if (problemDescription.length > 1000) {
+    errors.problemDescription = isHi
+      ? 'समस्या का विवरण 1000 अक्षरों से अधिक नहीं होना चाहिए।'
+      : 'Problem description must not exceed 1000 characters.';
+  }
+
   if (!screenshot) {
     errors.screenshot = isHi
       ? 'समस्या / त्रुटि का स्क्रीनशॉट (PNG, JPG, JPEG या WEBP) अनिवार्य है।'
@@ -331,6 +346,7 @@ export function validateReportFormFields(
       udiseCode,
       schoolName,
       block,
+      problemDescription,
     },
   };
 }

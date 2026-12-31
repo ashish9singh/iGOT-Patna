@@ -134,7 +134,7 @@ export default function App() {
       </main>
 
       <footer className="mt-auto bg-white border-t border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
           <div>
             <span className="font-semibold text-[#0F2A4A]">
               {t.district} {t.portalTitle}
@@ -157,6 +157,21 @@ export default function App() {
             >
               {t.footerAdmin}
             </button>
+          </div>
+        </div>
+        <div className="border-t border-slate-100 bg-[#F8FAFC]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 text-center text-xs text-slate-600">
+            Developed by <span className="font-semibold text-[#0F2A4A]">Ashish</span>, For Tech
+            support Whatsapp on{' '}
+            <a
+              href="https://wa.me/917319677910"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#145C36] hover:underline font-mono tabular-data"
+            >
+              7319677910
+            </a>
+            .
           </div>
         </div>
       </footer>

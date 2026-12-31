@@ -76,6 +76,7 @@ export interface ReportFormValues {
   udiseCode: string;
   schoolName: string;
   block: string;
+  problemDescription: string;
 }
 
 export interface ValidatedScreenshot {
@@ -105,6 +106,7 @@ export interface TeacherReport {
   submissionStatus: ReportStatus;
   adminRemarks: string;
   lastUpdated: string;
+  problemDescription: string;
 }
 
 export interface AdminLogEntry {
@@ -172,6 +174,7 @@ export interface SubmissionFormErrors {
   udiseCode?: string;
   schoolName?: string;
   block?: string;
+  problemDescription?: string;
   screenshot?: string;
   turnstile?: string;
 }

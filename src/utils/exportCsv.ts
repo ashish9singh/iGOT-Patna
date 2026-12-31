@@ -24,6 +24,7 @@ export function downloadReportsAsCsv(reports: TeacherReport[], filePrefix = 'Pat
     'Submission_Status',
     'Admin_Remarks',
     'Last_Updated',
+    'Problem_Description',
   ];
 
   const rows = reports.map((r) => [
@@ -44,6 +45,7 @@ export function downloadReportsAsCsv(reports: TeacherReport[], filePrefix = 'Pat
     r.submissionStatus,
     r.adminRemarks,
     r.lastUpdated,
+    r.problemDescription ?? '',
   ]);
 
   const csvLines = [
