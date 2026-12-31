@@ -26,10 +26,13 @@ import {
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbxfLy_OMR5xRdBzdDBafUkkPnkE8COGVhvatzjvmlvW85Fl44oRYZronZpGLGkVhEgN/exec';
+const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAHK6QUcBQugPoxy2';
 
-const ENV_GAS_URL = (import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined)?.trim() || DEFAULT_GAS_URL;
+const ENV_GAS_URL =
+  (import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined)?.trim() || DEFAULT_GAS_URL;
 const ENV_TURNSTILE_SITE_KEY =
-  (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? '';
+  (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ||
+  DEFAULT_TURNSTILE_SITE_KEY;
 
 // Runtime override kept strictly in memory (never written to persistent storage)
 let runtimeGasUrl = ENV_GAS_URL;

@@ -176,7 +176,7 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden"
+        className="bg-white border border-slate-200 rounded-xl shadow-sm"
       >
         <div className="p-5 sm:p-8 space-y-10">
           {serverError && (
@@ -667,7 +667,7 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
           </section>
         </div>
 
-        <div className="px-5 sm:px-8 py-4 bg-[#F4F6FA] border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-5 sm:px-8 py-4 bg-[#F4F6FA] border-t border-slate-200 rounded-b-xl flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleReset}
