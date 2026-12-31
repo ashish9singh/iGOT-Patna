@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Noto Sans Devanagari", "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #091729;
+  --color-navy-900: #0F2A4A;
+  --color-navy-800: #163A66;
+  --color-navy-700: #1E4D85;
+  --color-navy-100: #E8EEF5;
+  --color-navy-50: #F4F6FA;
+
+  --color-saffron-700: #9E4F0A;
+  --color-saffron-600: #C26B12;
+  --color-saffron-500: #D97706;
+  --color-saffron-50: #FDF6EE;
+
+  --color-civic-green-700: #145C36;
+  --color-civic-green-600: #157343;
+  --color-civic-green-50: #EEF7F2;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  /* Focus accessibility across all interactive controls (layered so inputs can use Tailwind focus rings cleanly) */
+  :focus-visible {
+    outline: 2px solid #163A66;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle civic top tricolor rule (subtle saffron, white, green proportions) */
+.civic-accent-rule {
+  background: linear-gradient(
+    90deg,
+    #D97706 0%,
+    #D97706 33.33%,
+    #E2E8F0 33.33%,
+    #E2E8F0 66.66%,
+    #157343 66.66%,
+    #157343 100%
+  );
+}
+
+/* Tabular numerals utility for dashboard counts, IDs, and tables */
+.tabular-data {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

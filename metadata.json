@@ -1,0 +1,6 @@
+{
+  "name": "Patna District Teacher & Staff Issue Reporting Portal",
+  "description": "Issue reporting portal and administrator dashboard for teaching and non-teaching staff of Patna district under the Education Department, Bihar, powered by Google Apps Script, Google Sheets, and private Google Drive storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
