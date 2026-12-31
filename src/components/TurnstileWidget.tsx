@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Shield } from 'lucide-react';
 import type { Language } from '../i18n/translations';
 
 declare global {
@@ -111,44 +110,7 @@ export function TurnstileWidget({
   }, [resetSignal, onTokenChange]);
 
   if (!siteKey) {
-    return (
-      <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex items-start gap-3">
-        <Shield className="w-4 h-4 text-[#0F2A4A] mt-0.5 shrink-0" aria-hidden="true" />
-        <div className="text-xs text-slate-600 leading-relaxed">
-          {isHi ? (
-            <>
-              <span className="font-semibold text-slate-800">
-                बॉट सुरक्षा (Cloudflare Turnstile):
-              </span>{' '}
-              यह स्थानीय प्रीव्यू मोड में बंद है। लाइव सुरक्षा जाँच के लिए फ्रंटएंड में{' '}
-              <code className="font-mono text-[11px] bg-slate-200/70 px-1 rounded">
-                VITE_TURNSTILE_SITE_KEY
-              </code>{' '}
-              और Apps Script Properties में{' '}
-              <code className="font-mono text-[11px] bg-slate-200/70 px-1 rounded">
-                TURNSTILE_SECRET_KEY
-              </code>{' '}
-              सेट करें।
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-slate-800">
-                Bot Protection (Cloudflare Turnstile):
-              </span>{' '}
-              Not enabled in this local preview. Set{' '}
-              <code className="font-mono text-[11px] bg-slate-200/70 px-1 rounded">
-                VITE_TURNSTILE_SITE_KEY
-              </code>{' '}
-              on the frontend and{' '}
-              <code className="font-mono text-[11px] bg-slate-200/70 px-1 rounded">
-                TURNSTILE_SECRET_KEY
-              </code>{' '}
-              in Apps Script Properties to enforce live challenge verification.
-            </>
-          )}
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (

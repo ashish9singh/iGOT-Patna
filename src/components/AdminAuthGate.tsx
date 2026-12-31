@@ -38,6 +38,14 @@ export function AdminAuthGate({ language, mode, onAuthenticated }: AdminAuthGate
     try {
       const response = await adminLogin(username, passphrase, isFirstRunClaim);
       if (!response.success || !response.data) {
+        if (response.code === 'ADMIN_NOT_CONFIGURED') {
+          setError(
+            isHi
+              ? 'Google Apps Script की Script Properties में ADMIN_USERNAME, ADMIN_ACCESS_HASH और ADMIN_SESSION_SECRET सेट करना बाकी है।'
+              : 'Please configure ADMIN_USERNAME, ADMIN_ACCESS_HASH, and ADMIN_SESSION_SECRET in Google Apps Script Project Settings → Script Properties.',
+          );
+          return;
+        }
         setError(
           response.error ??
             (isHi

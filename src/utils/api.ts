@@ -24,7 +24,10 @@ import {
   updateSandboxReportStatus,
 } from './localSandbox';
 
-const ENV_GAS_URL = (import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined)?.trim() ?? '';
+const DEFAULT_GAS_URL =
+  'https://script.google.com/macros/s/AKfycbxfLy_OMR5xRdBzdDBafUkkPnkE8COGVhvatzjvmlvW85Fl44oRYZronZpGLGkVhEgN/exec';
+
+const ENV_GAS_URL = (import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined)?.trim() || DEFAULT_GAS_URL;
 const ENV_TURNSTILE_SITE_KEY =
   (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? '';
 
@@ -92,6 +95,7 @@ async function postToGas<T>(
   try {
     const response = await fetch(gasWebAppUrl, {
       method: 'POST',
+      redirect: 'follow',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
@@ -110,7 +114,17 @@ async function postToGas<T>(
       };
     }
 
-    const parsed = (await response.json()) as ApiResponse<T>;
+    const text = await response.text();
+    let parsed: ApiResponse<T>;
+    try {
+      parsed = JSON.parse(text) as ApiResponse<T>;
+    } catch {
+      return {
+        success: false,
+        code: 'INVALID_RESPONSE',
+        error: 'The server returned an unexpected non-JSON response. Please check Apps Script deployment settings.',
+      };
+    }
     return parsed;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
