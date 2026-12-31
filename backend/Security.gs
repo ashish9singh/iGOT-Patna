@@ -65,8 +65,8 @@ function verifyTurnstile(token) {
   }
 
   var cleanedToken = String(token || '').trim();
-  if (!cleanedToken) {
-    return { success: false, error: 'Security verification token is missing.' };
+  if (!cleanedToken || cleanedToken.length > 2048) {
+    return { success: false, error: 'Security verification token is missing or invalid.' };
   }
 
   var response = UrlFetchApp.fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -82,12 +82,48 @@ function verifyTurnstile(token) {
     return { success: false, error: 'Could not reach verification service. Please retry.' };
   }
 
-  var result = JSON.parse(response.getContentText());
-  if (!result.success) {
+  var result;
+  try {
+    result = JSON.parse(response.getContentText());
+  } catch (parseErr) {
+    return { success: false, error: 'Invalid response from verification service. Please retry.' };
+  }
+
+  if (!result || result.success !== true) {
+    var errorCodes = (result && result['error-codes']) || [];
+    if (errorCodes.indexOf('invalid-input-secret') !== -1 || errorCodes.indexOf('missing-input-secret') !== -1) {
+      return {
+        success: false,
+        error: 'Server security key mismatch. Please verify TURNSTILE_SECRET_KEY in Apps Script Script Properties.',
+      };
+    }
     return {
       success: false,
       error: 'Security verification failed or expired. Please complete the challenge again.',
     };
+  }
+
+  var expectedAction = String(props.getProperty('TURNSTILE_EXPECTED_ACTION') || '').trim();
+  if (expectedAction && result.action !== expectedAction) {
+    return {
+      success: false,
+      error: 'Security verification action mismatch. Please refresh and try again.',
+    };
+  }
+
+  var allowedHostnamesRaw = String(props.getProperty('TURNSTILE_HOSTNAMES') || '').trim();
+  if (allowedHostnamesRaw) {
+    var allowedHostnames = allowedHostnamesRaw
+      .split(',')
+      .map(function (h) { return h.trim().toLowerCase(); })
+      .filter(Boolean);
+    var actualHostname = String(result.hostname || '').trim().toLowerCase();
+    if (allowedHostnames.length > 0 && allowedHostnames.indexOf(actualHostname) === -1) {
+      return {
+        success: false,
+        error: 'Security verification hostname is not allowed for this portal.',
+      };
+    }
   }
 
   return { success: true };

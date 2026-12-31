@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { AlertCircle, Loader2, Send } from 'lucide-react';
 import {
   CATEGORY_LABELS,
@@ -61,6 +61,13 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const turnstileRequired = Boolean(turnstileSiteKey);
+
+  const handleTurnstileTokenChange = useCallback((token: string) => {
+    setTurnstileToken(token);
+    if (token) {
+      setErrors((prev) => (prev.turnstile ? { ...prev, turnstile: undefined } : prev));
+    }
+  }, []);
 
   const updateField = <K extends keyof ReportFormValues>(field: K, value: ReportFormValues[K]) => {
     setValues((prev) => ({
@@ -654,13 +661,9 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
               <TurnstileWidget
                 language={language}
                 siteKey={turnstileSiteKey}
+                action="submit_report"
                 resetSignal={turnstileResetSignal}
-                onTokenChange={(token) => {
-                  setTurnstileToken(token);
-                  if (token && errors.turnstile) {
-                    setErrors((prev) => ({ ...prev, turnstile: undefined }));
-                  }
-                }}
+                onTokenChange={handleTurnstileTokenChange}
                 error={errors.turnstile}
               />
             </div>

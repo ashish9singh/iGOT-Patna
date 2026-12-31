@@ -28,11 +28,29 @@ const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbxfLy_OMR5xRdBzdDBafUkkPnkE8COGVhvatzjvmlvW85Fl44oRYZronZpGLGkVhEgN/exec';
 const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAHK6QUcBQugPoxy2';
 
-const ENV_GAS_URL =
-  (import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined)?.trim() || DEFAULT_GAS_URL;
-const ENV_TURNSTILE_SITE_KEY =
-  (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ||
-  DEFAULT_TURNSTILE_SITE_KEY;
+function resolveValidTurnstileSiteKey(rawValue: string | undefined): string {
+  const cleaned = (rawValue ?? '').trim();
+  // Cloudflare Turnstile site keys always match 0x... (alphanumeric + underscore/hyphen)
+  if (/^0x[0-9A-Za-z_-]{10,80}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return DEFAULT_TURNSTILE_SITE_KEY;
+}
+
+function resolveValidGasWebAppUrl(rawValue: string | undefined): string {
+  const cleaned = (rawValue ?? '').trim();
+  if (cleaned && isValidAppsScriptUrl(cleaned)) {
+    return cleaned;
+  }
+  return DEFAULT_GAS_URL;
+}
+
+const ENV_GAS_URL = resolveValidGasWebAppUrl(
+  import.meta.env.VITE_GAS_WEB_APP_URL as string | undefined,
+);
+const ENV_TURNSTILE_SITE_KEY = resolveValidTurnstileSiteKey(
+  import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined,
+);
 
 // Runtime override kept strictly in memory (never written to persistent storage)
 let runtimeGasUrl = ENV_GAS_URL;
@@ -77,6 +95,49 @@ export function resetRuntimeBackendConfig(): void {
   runtimeTurnstileKey = ENV_TURNSTILE_SITE_KEY;
 }
 
+function describeNonJsonResponse(
+  rawText: string,
+  status: number,
+  contentType: string,
+): string {
+  const sample = rawText.slice(0, 4000);
+  const lower = sample.toLowerCase();
+
+  if (
+    lower.includes('script function not found') ||
+    lower.includes('dopost') && lower.includes('not found')
+  ) {
+    return 'Apps Script deployment is missing doPost(). Make sure all backend/*.gs files are saved and deploy a new Web App version.';
+  }
+  if (
+    lower.includes('accounts.google.com') ||
+    lower.includes('you need access') ||
+    lower.includes('sign in')
+  ) {
+    return 'Apps Script asked for Google sign-in. In Apps Script → Deploy → Manage deployments, set Execute as: Me and Who has access: Anyone, then redeploy.';
+  }
+  if (
+    lower.includes('unable to open the file') ||
+    lower.includes('page not found') ||
+    lower.includes('sorry, the file you have requested does not exist')
+  ) {
+    return 'Apps Script could not open the Web App URL. Verify the /exec deployment URL is active and Who has access is set to Anyone.';
+  }
+  if (lower.includes('exceeded maximum execution time')) {
+    return 'Apps Script execution timed out. Please retry in a few seconds.';
+  }
+
+  const titleMatch = sample.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+  const safeTitle = titleMatch
+    ? titleMatch[1].replace(/\s+/g, ' ').trim()
+    : '';
+  const detailParts = [`HTTP ${status}`];
+  if (contentType) detailParts.push(contentType.split(';')[0].trim());
+  if (safeTitle) detailParts.push(`"${safeTitle}"`);
+
+  return `The server returned an unexpected non-JSON response (${detailParts.join(' · ')}). Please check Apps Script deployment settings (Execute as: Me, Access: Anyone).`;
+}
+
 /**
  * Sends a structured JSON POST request to the deployed Google Apps Script Web App.
  * Uses text/plain;charset=utf-8 to avoid browser CORS preflight rejection on Apps Script
@@ -99,6 +160,7 @@ async function postToGas<T>(
     const response = await fetch(gasWebAppUrl, {
       method: 'POST',
       redirect: 'follow',
+      credentials: 'omit',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
@@ -117,15 +179,26 @@ async function postToGas<T>(
       };
     }
 
-    const text = await response.text();
-    let parsed: ApiResponse<T>;
-    try {
-      parsed = JSON.parse(text) as ApiResponse<T>;
-    } catch {
+    const rawText = await response.text();
+    const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
+    if (!cleanedText) {
       return {
         success: false,
         code: 'INVALID_RESPONSE',
-        error: 'The server returned an unexpected non-JSON response. Please check Apps Script deployment settings.',
+        error:
+          'The server returned an empty response. Please check Apps Script deployment settings (Execute as: Me, Access: Anyone).',
+      };
+    }
+
+    let parsed: ApiResponse<T>;
+    try {
+      parsed = JSON.parse(cleanedText) as ApiResponse<T>;
+    } catch {
+      const contentType = response.headers.get('content-type') ?? '';
+      return {
+        success: false,
+        code: 'INVALID_RESPONSE',
+        error: describeNonJsonResponse(cleanedText, response.status, contentType),
       };
     }
     return parsed;
