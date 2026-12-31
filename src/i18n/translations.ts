@@ -80,7 +80,7 @@ export const STATUS_LABELS: Record<Language, Record<ReportStatus, string>> = {
 export const UI_TEXT = {
   hi: {
     district: 'पटना जिला',
-    portalTitle: 'शिक्षक एवं कर्मी समस्या रिपोर्टिंग पोर्टल',
+    portalTitle: 'iGOT समस्या रिपोर्टिंग पोर्टल- शिक्षक एवं कर्मी',
     department: 'शिक्षा विभाग, बिहार',
     navReport: 'समस्या दर्ज करें',
     navAdmin: 'एडमिन लॉगिन',
