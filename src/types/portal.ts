@@ -77,6 +77,7 @@ export interface ReportFormValues {
   schoolName: string;
   block: string;
   problemDescription: string;
+  problemType: string;
 }
 
 export interface ValidatedScreenshot {
@@ -107,6 +108,8 @@ export interface TeacherReport {
   adminRemarks: string;
   lastUpdated: string;
   problemDescription: string;
+  problemType: string;
+  screenshotUrl?: string;
 }
 
 export interface AdminLogEntry {
@@ -150,9 +153,56 @@ export interface SubmissionResult {
   status: ReportStatus;
 }
 
+export type AdminRole = 'super_admin' | 'admin';
+
+export const ALL_ADMIN_PERMISSIONS = [
+  'view_reports',
+  'view_screenshots',
+  'update_status',
+  'export_csv',
+  'submit_reports',
+  'view_logs',
+  'manage_setup',
+  'manage_users',
+] as const;
+
+export type AdminPermission = (typeof ALL_ADMIN_PERMISSIONS)[number];
+
+export const ADMIN_PERMISSION_LABELS: Record<
+  AdminPermission,
+  { hi: string; en: string }
+> = {
+  view_reports: { hi: 'रिपोर्ट सूची व विवरण देखें', en: 'View reports list & details' },
+  view_screenshots: { hi: 'निजी स्क्रीनशॉट देखें', en: 'View private screenshots' },
+  update_status: {
+    hi: 'स्थिति, टिप्पणी व समस्या प्रकार बदलें',
+    en: 'Update status, remarks & problem type',
+  },
+  export_csv: { hi: 'CSV डाउनलोड करें', en: 'Export reports to CSV' },
+  submit_reports: { hi: 'नई रिपोर्ट दर्ज करें', en: 'Submit new reports' },
+  view_logs: { hi: 'एडमिन लॉग देखें', en: 'View admin audit logs' },
+  manage_setup: { hi: 'गाइड व सेटअप देखें', en: 'Access Setup & Guide' },
+  manage_users: { hi: 'यूज़र प्रबंधन (User Management)', en: 'Manage users & access' },
+};
+
+export interface AdminUserRecord {
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  permissions: AdminPermission[];
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  isPrimarySuperAdmin?: boolean;
+}
+
 export interface AdminSession {
   token: string;
   email: string;
+  displayName?: string;
+  role: AdminRole;
+  permissions: AdminPermission[];
   mode: 'gas' | 'sandbox';
   expiresAt: string;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, Loader2, Save, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Loader2, Save, ScanText, ShieldCheck, X } from 'lucide-react';
 import {
   CATEGORY_LABELS,
   GENDER_LABELS,
@@ -15,6 +15,7 @@ import {
 } from '../types/portal';
 import { fetchProtectedScreenshot, updateAdminReport } from '../utils/api';
 import { formatDisplayDateTime } from '../utils/formatting';
+import { extractRedTextFromImage } from '../utils/redTextExtractor';
 
 interface ReportDetailModalProps {
   language: Language;
@@ -32,8 +33,15 @@ export function ReportDetailModal({
   onUpdated,
 }: ReportDetailModalProps) {
   const isHi = language === 'hi';
+  const canViewScreenshots =
+    session.role === 'super_admin' || session.permissions.includes('view_screenshots');
+  const canUpdateStatus =
+    session.role === 'super_admin' || session.permissions.includes('update_status');
+
   const [status, setStatus] = useState<ReportStatus>(report.submissionStatus);
   const [remarks, setRemarks] = useState(report.adminRemarks);
+  const [problemType, setProblemType] = useState(report.problemType ?? '');
+  const [isScanning, setIsScanning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -47,6 +55,7 @@ export function ReportDetailModal({
   useEffect(() => {
     setStatus(report.submissionStatus);
     setRemarks(report.adminRemarks);
+    setProblemType(report.problemType ?? '');
     setSaveMessage(null);
     setScreenshotState({ status: 'idle' });
   }, [report]);
@@ -84,11 +93,44 @@ export function ReportDetailModal({
     });
   };
 
+  const handleRescanRedText = async () => {
+    if (!screenshotState.dataUrl) return;
+    setIsScanning(true);
+    setSaveMessage(null);
+    try {
+      const detected = await extractRedTextFromImage(screenshotState.dataUrl);
+      if (detected) {
+        setProblemType(detected);
+        setSaveMessage({
+          type: 'ok',
+          text: isHi
+            ? `इमेज से लाल टेक्स्ट मिला: "${detected}"। सहेजने के लिए नीचे बटन दबाएँ।`
+            : `Detected red text: "${detected}". Click Save below to store it.`,
+        });
+      } else {
+        setSaveMessage({
+          type: 'err',
+          text: isHi
+            ? 'इस इमेज में कोई स्पष्ट लाल त्रुटि टेक्स्ट नहीं मिला। आप इसे मैनुअल लिख सकते हैं।'
+            : 'No clear red error text was detected in this image. You can enter Problem Type manually.',
+        });
+      }
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      const response = await updateAdminReport(session, report.referenceNo, status, remarks);
+      const response = await updateAdminReport(
+        session,
+        report.referenceNo,
+        status,
+        remarks,
+        problemType,
+      );
       if (!response.success || !response.data) {
         setSaveMessage({
           type: 'err',
@@ -101,7 +143,7 @@ export function ReportDetailModal({
       setSaveMessage({
         type: 'ok',
         text: isHi
-          ? 'स्थिति और टिप्पणी अपडेट हो गई तथा Admin_Logs में दर्ज हो गई।'
+          ? 'स्थिति, टिप्पणी व समस्या प्रकार अपडेट हो गए तथा Admin_Logs में दर्ज हो गए।'
           : 'Report updated and recorded in Admin_Logs.',
       });
       onUpdated(response.data);
@@ -131,6 +173,10 @@ export function ReportDetailModal({
     { label: isHi ? 'UDISE कोड' : 'UDISE Code', value: report.udiseCode, mono: true },
     { label: isHi ? 'विद्यालय का नाम' : 'School Name', value: report.schoolName },
     { label: isHi ? 'प्रखंड (Block)' : 'Block', value: report.block },
+    {
+      label: isHi ? 'समस्या का प्रकार (Problem Type)' : 'Problem Type',
+      value: report.problemType || '—',
+    },
     {
       label: isHi ? 'समस्या का विवरण' : 'Problem Description',
       value: report.problemDescription || '—',
@@ -229,14 +275,22 @@ export function ReportDetailModal({
                         </>
                       )}
                     </p>
-                    <button
-                      type="button"
-                      onClick={handleLoadScreenshot}
-                      className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0F2A4A] rounded-md hover:bg-[#163A66] transition-colors min-h-[38px]"
-                    >
-                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      {isHi ? 'निजी स्क्रीनशॉट देखें' : 'Load Private Screenshot'}
-                    </button>
+                    {canViewScreenshots ? (
+                      <button
+                        type="button"
+                        onClick={handleLoadScreenshot}
+                        className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0F2A4A] rounded-md hover:bg-[#163A66] transition-colors min-h-[38px]"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isHi ? 'निजी स्क्रीनशॉट देखें' : 'Load Private Screenshot'}
+                      </button>
+                    ) : (
+                      <p className="mt-3 text-xs font-medium text-amber-800">
+                        {isHi
+                          ? 'आपको स्क्रीनशॉट देखने का अधिकार नहीं दिया गया है।'
+                          : 'You do not have permission to view private screenshots.'}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -266,9 +320,26 @@ export function ReportDetailModal({
                         className="max-h-[280px] w-auto object-contain rounded"
                       />
                     </div>
-                    <p className="text-[11px] font-mono text-slate-500 break-all">
-                      {screenshotState.fileName}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-mono text-slate-500 break-all">
+                        {screenshotState.fileName}
+                      </p>
+                      {canUpdateStatus && (
+                        <button
+                          type="button"
+                          disabled={isScanning}
+                          onClick={() => void handleRescanRedText()}
+                          className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          {isScanning ? (
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ScanText className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {isHi ? 'लाल टेक्स्ट पुनः पढ़ें' : 'Re-scan Red Text'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -282,6 +353,29 @@ export function ReportDetailModal({
               <div className="mt-3 space-y-4">
                 <div>
                   <label
+                    htmlFor="admin-problem-type-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    {isHi
+                      ? 'समस्या का प्रकार (Problem Type — लाल टेक्स्ट)'
+                      : 'Problem Type (extracted red text)'}
+                  </label>
+                  <input
+                    id="admin-problem-type-input"
+                    type="text"
+                    maxLength={200}
+                    disabled={!canUpdateStatus}
+                    placeholder={
+                      isHi ? 'जैसे: Invalid user details.' : 'e.g., Invalid user details.'
+                    }
+                    value={problemType}
+                    onChange={(e) => setProblemType(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 min-h-[42px] focus:border-[#0F2A4A] focus:outline-none focus:ring-2 focus:ring-[#163A66]/25 disabled:bg-slate-50"
+                  />
+                </div>
+
+                <div>
+                  <label
                     htmlFor="admin-status-select"
                     className="block text-xs font-semibold text-slate-700 mb-1.5"
                   >
@@ -289,9 +383,10 @@ export function ReportDetailModal({
                   </label>
                   <select
                     id="admin-status-select"
+                    disabled={!canUpdateStatus}
                     value={status}
                     onChange={(e) => setStatus(e.target.value as ReportStatus)}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 min-h-[42px] focus:border-[#0F2A4A] focus:outline-none focus:ring-2 focus:ring-[#163A66]/25"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 min-h-[42px] focus:border-[#0F2A4A] focus:outline-none focus:ring-2 focus:ring-[#163A66]/25 disabled:bg-slate-50"
                   >
                     {REPORT_STATUS_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -317,6 +412,7 @@ export function ReportDetailModal({
                     id="admin-remarks-input"
                     rows={4}
                     maxLength={1000}
+                    disabled={!canUpdateStatus}
                     placeholder={
                       isHi
                         ? 'सत्यापन नोट्स, अग्रेषण विवरण या समाधान सारांश लिखें…'
@@ -324,7 +420,7 @@ export function ReportDetailModal({
                     }
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F2A4A] focus:outline-none focus:ring-2 focus:ring-[#163A66]/25"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F2A4A] focus:outline-none focus:ring-2 focus:ring-[#163A66]/25 disabled:bg-slate-50"
                   />
                 </div>
 
@@ -346,24 +442,32 @@ export function ReportDetailModal({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F2A4A] rounded-md hover:bg-[#163A66] disabled:opacity-65 transition-colors min-h-[44px]"
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      {isHi ? 'सहेजा जा रहा है…' : 'Saving…'}
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" aria-hidden="true" />
-                      {isHi ? 'स्थिति व टिप्पणी सहेजें' : 'Save Status & Remarks'}
-                    </>
-                  )}
-                </button>
+                {canUpdateStatus ? (
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F2A4A] rounded-md hover:bg-[#163A66] disabled:opacity-65 transition-colors min-h-[44px]"
+                  >
+                    {isSaving ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        {isHi ? 'सहेजा जा रहा है…' : 'Saving…'}
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4" aria-hidden="true" />
+                        {isHi ? 'स्थिति, टिप्पणी व समस्या प्रकार सहेजें' : 'Save Changes'}
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-2.5">
+                    {isHi
+                      ? 'आपको स्थिति या टिप्पणी बदलने का अधिकार नहीं है (केवल पढ़ने की अनुमति)।'
+                      : 'Read-only access: you do not have permission to update this report.'}
+                  </p>
+                )}
               </div>
             </div>
           </div>

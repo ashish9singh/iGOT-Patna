@@ -1,14 +1,18 @@
-import type {
-  AdminLogEntry,
-  AdminSession,
-  ApiResponse,
-  DashboardStatistics,
-  ReportFormValues,
-  ReportSearchFilters,
-  ReportStatus,
-  SubmissionResult,
-  TeacherReport,
-  ValidatedScreenshot,
+import {
+  ALL_ADMIN_PERMISSIONS,
+  type AdminLogEntry,
+  type AdminPermission,
+  type AdminRole,
+  type AdminSession,
+  type AdminUserRecord,
+  type ApiResponse,
+  type DashboardStatistics,
+  type ReportFormValues,
+  type ReportSearchFilters,
+  type ReportStatus,
+  type SubmissionResult,
+  type TeacherReport,
+  type ValidatedScreenshot,
 } from '../types/portal';
 import { escapeFormulaInjection, toDateInputValue } from './formatting';
 
@@ -17,6 +21,7 @@ const LOGS_KEY = 'ptn_portal_logs_v1';
 const SEQ_KEY = 'ptn_portal_seq_v1';
 const RATE_KEY = 'ptn_portal_rate_v1';
 const ADMIN_CRED_KEY = 'ptn_portal_sandbox_admin_v1';
+const ADMIN_USERS_KEY = 'ptn_portal_sandbox_users_v1';
 const IDB_NAME = 'ptn_portal_screenshots_db';
 const IDB_STORE = 'screenshots';
 
@@ -39,10 +44,26 @@ interface StoredAdminCredential {
   createdAt: string;
 }
 
+interface StoredSandboxUser {
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  saltHex: string;
+  hashHex: string;
+  permissions: AdminPermission[];
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Ephemeral in-memory active session (never persisted in localStorage/sessionStorage)
 let activeSandboxSession: {
   token: string;
   username: string;
+  displayName: string;
+  role: AdminRole;
+  permissions: AdminPermission[];
   expiresAtMs: number;
 } | null = null;
 
@@ -156,7 +177,11 @@ function appendLog(adminUser: string, action: string, referenceNo: string, detai
   writeJson(LOGS_KEY, logs.slice(0, 500));
 }
 
-function requireValidSession(token: string): string {
+function requireValidSession(token: string): {
+  username: string;
+  role: AdminRole;
+  permissions: AdminPermission[];
+} {
   if (
     !activeSandboxSession ||
     !token ||
@@ -165,7 +190,19 @@ function requireValidSession(token: string): string {
   ) {
     throw new Error('Administrator session expired or invalid. Please sign in again.');
   }
-  return activeSandboxSession.username;
+  return {
+    username: activeSandboxSession.username,
+    role: activeSandboxSession.role,
+    permissions: activeSandboxSession.permissions,
+  };
+}
+
+function requireSandboxPermission(token: string, permission: AdminPermission): string {
+  const sess = requireValidSession(token);
+  if (sess.role === 'super_admin' || sess.permissions.includes(permission)) {
+    return sess.username;
+  }
+  throw new Error('Permission denied for this action.');
 }
 
 export function isSandboxAdminClaimed(): boolean {
@@ -207,15 +244,26 @@ export async function claimSandboxAdmin(
 
   const token = generateRandomHex(32);
   const expiresAtMs = Date.now() + 2 * 60 * 60 * 1000;
-  activeSandboxSession = { token, username: displayUsername, expiresAtMs };
+  const allPerms = [...ALL_ADMIN_PERMISSIONS];
+  activeSandboxSession = {
+    token,
+    username: displayUsername,
+    displayName: displayUsername,
+    role: 'super_admin',
+    permissions: allPerms,
+    expiresAtMs,
+  };
 
-  appendLog(displayUsername, 'ADMIN_SETUP', 'SYSTEM', 'Local sandbox administrator claimed.');
+  appendLog(displayUsername, 'ADMIN_SETUP', 'SYSTEM', 'Local sandbox super admin claimed.');
 
   return {
     success: true,
     data: {
       token,
       email: displayUsername,
+      displayName: displayUsername,
+      role: 'super_admin',
+      permissions: allPerms,
       mode: 'sandbox',
       expiresAt: new Date(expiresAtMs).toISOString(),
     },
@@ -227,22 +275,60 @@ export async function loginSandboxAdmin(
   passphrase: string,
 ): Promise<ApiResponse<AdminSession>> {
   const cred = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
-  if (!cred) {
+  const candidateUser = username.trim().toLowerCase();
+
+  if (cred && candidateUser === cred.username.toLowerCase()) {
+    const candidateHash = await hashPassphrase(passphrase, cred.saltHex);
+    let mismatch = candidateHash.length ^ cred.hashHex.length;
+    for (let i = 0; i < candidateHash.length; i += 1) {
+      mismatch |= candidateHash.charCodeAt(i) ^ (cred.hashHex.charCodeAt(i) || 0);
+    }
+    if (mismatch !== 0) {
+      return { success: false, error: 'Username or password is incorrect.' };
+    }
+
+    const token = generateRandomHex(32);
+    const expiresAtMs = Date.now() + 2 * 60 * 60 * 1000;
+    const allPerms = [...ALL_ADMIN_PERMISSIONS];
+    activeSandboxSession = {
+      token,
+      username: cred.username,
+      displayName: cred.username,
+      role: 'super_admin',
+      permissions: allPerms,
+      expiresAtMs,
+    };
+    appendLog(cred.username, 'LOGIN', 'SYSTEM', 'Super admin signed in (local sandbox).');
+
     return {
-      success: false,
-      error: 'No sandbox administrator is configured yet. Complete first-run setup first.',
+      success: true,
+      data: {
+        token,
+        email: cred.username,
+        displayName: cred.username,
+        role: 'super_admin',
+        permissions: allPerms,
+        mode: 'sandbox',
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      },
     };
   }
 
-  const candidateUser = username.trim().toLowerCase();
-  if (candidateUser !== cred.username.toLowerCase()) {
-    return { success: false, error: 'Username or password is incorrect.' };
+  const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+  const found = users.find((u) => u.username.toLowerCase() === candidateUser);
+  if (!found || !found.active) {
+    return {
+      success: false,
+      error: cred
+        ? 'Username or password is incorrect.'
+        : 'No sandbox administrator is configured yet. Complete first-run setup first.',
+    };
   }
 
-  const candidateHash = await hashPassphrase(passphrase, cred.saltHex);
-  let mismatch = candidateHash.length ^ cred.hashHex.length;
+  const candidateHash = await hashPassphrase(passphrase, found.saltHex);
+  let mismatch = candidateHash.length ^ found.hashHex.length;
   for (let i = 0; i < candidateHash.length; i += 1) {
-    mismatch |= candidateHash.charCodeAt(i) ^ (cred.hashHex.charCodeAt(i) || 0);
+    mismatch |= candidateHash.charCodeAt(i) ^ (found.hashHex.charCodeAt(i) || 0);
   }
   if (mismatch !== 0) {
     return { success: false, error: 'Username or password is incorrect.' };
@@ -250,14 +336,24 @@ export async function loginSandboxAdmin(
 
   const token = generateRandomHex(32);
   const expiresAtMs = Date.now() + 2 * 60 * 60 * 1000;
-  activeSandboxSession = { token, username: cred.username, expiresAtMs };
-  appendLog(cred.username, 'LOGIN', 'SYSTEM', 'Administrator signed in (local sandbox).');
+  activeSandboxSession = {
+    token,
+    username: found.username,
+    displayName: found.displayName,
+    role: found.role,
+    permissions: found.permissions,
+    expiresAtMs,
+  };
+  appendLog(found.username, 'LOGIN', 'SYSTEM', 'Admin user signed in (local sandbox).');
 
   return {
     success: true,
     data: {
       token,
-      email: cred.username,
+      email: found.username,
+      displayName: found.displayName,
+      role: found.role,
+      permissions: found.permissions,
       mode: 'sandbox',
       expiresAt: new Date(expiresAtMs).toISOString(),
     },
@@ -360,6 +456,7 @@ export async function submitReportSandbox(
       adminRemarks: '',
       lastUpdated: nowIso,
       problemDescription: values.problemDescription,
+      problemType: values.problemType || '',
     };
 
     existingReports.unshift(newReport);
@@ -433,7 +530,7 @@ export function searchSandboxReports(
   filters: ReportSearchFilters,
 ): ApiResponse<TeacherReport[]> {
   try {
-    requireValidSession(token);
+    requireSandboxPermission(token, 'view_reports');
     const reports = readJson<TeacherReport[]>(REPORTS_KEY, []);
     const q = filters.query.trim().toLowerCase();
 
@@ -445,7 +542,8 @@ export function searchSandboxReports(
           r.mobileNumber.includes(q) ||
           r.udiseCode.includes(q) ||
           r.schoolName.toLowerCase().includes(q) ||
-          (r.problemDescription ?? '').toLowerCase().includes(q);
+          (r.problemDescription ?? '').toLowerCase().includes(q) ||
+          (r.problemType ?? '').toLowerCase().includes(q);
         if (!matchesQuery) return false;
       }
       if (filters.block && r.block !== filters.block) return false;
@@ -470,7 +568,7 @@ export async function getSandboxScreenshot(
   referenceNo: string,
 ): Promise<ApiResponse<{ dataUrl: string; mimeType: string; fileName: string }>> {
   try {
-    const email = requireValidSession(token);
+    const email = requireSandboxPermission(token, 'view_screenshots');
     const record = await getScreenshotRecord(fileId);
     if (!record) {
       return { success: false, error: 'Screenshot file could not be found in private storage.' };
@@ -485,7 +583,7 @@ export async function getSandboxScreenshot(
       },
     };
   } catch (err) {
-    return { success: false, code: 'UNAUTHORIZED', error: (err as Error).message };
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
   }
 }
 
@@ -494,9 +592,10 @@ export function updateSandboxReportStatus(
   referenceNo: string,
   status: ReportStatus,
   adminRemarks: string,
+  problemType?: string,
 ): ApiResponse<TeacherReport> {
   try {
-    const email = requireValidSession(token);
+    const email = requireSandboxPermission(token, 'update_status');
     const reports = readJson<TeacherReport[]>(REPORTS_KEY, []);
     const idx = reports.findIndex((r) => r.referenceNo === referenceNo);
     if (idx === -1) {
@@ -508,6 +607,8 @@ export function updateSandboxReportStatus(
       ...previous,
       submissionStatus: status,
       adminRemarks: adminRemarks.trim().slice(0, 1000),
+      problemType:
+        problemType !== undefined ? problemType.trim().slice(0, 200) : previous.problemType ?? '',
       lastUpdated: new Date().toISOString(),
     };
     reports[idx] = updated;
@@ -522,26 +623,234 @@ export function updateSandboxReportStatus(
 
     return { success: true, data: updated };
   } catch (err) {
-    return { success: false, code: 'UNAUTHORIZED', error: (err as Error).message };
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
   }
 }
 
 export function logSandboxExport(token: string, rowCount: number): ApiResponse<boolean> {
   try {
-    const email = requireValidSession(token);
+    const email = requireSandboxPermission(token, 'export_csv');
     appendLog(email, 'EXPORT_CSV', 'BULK', `Exported ${rowCount} filtered report(s) to CSV.`);
     return { success: true, data: true };
   } catch (err) {
-    return { success: false, code: 'UNAUTHORIZED', error: (err as Error).message };
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
   }
 }
 
 export function getSandboxAuditLogs(token: string): ApiResponse<AdminLogEntry[]> {
   try {
-    requireValidSession(token);
+    requireSandboxPermission(token, 'view_logs');
     const logs = readJson<AdminLogEntry[]>(LOGS_KEY, []);
     return { success: true, data: logs };
   } catch (err) {
-    return { success: false, code: 'UNAUTHORIZED', error: (err as Error).message };
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
+  }
+}
+
+function sanitizePermissions(perms: AdminPermission[]): AdminPermission[] {
+  const allowed = new Set<string>(ALL_ADMIN_PERMISSIONS);
+  return Array.from(new Set(perms.filter((p) => allowed.has(p))));
+}
+
+export function listSandboxAdminUsers(token: string): ApiResponse<AdminUserRecord[]> {
+  try {
+    requireSandboxPermission(token, 'manage_users');
+    const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
+    const stored = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+    const list: AdminUserRecord[] = [];
+    if (primary) {
+      list.push({
+        username: primary.username,
+        displayName: primary.username,
+        role: 'super_admin',
+        permissions: [...ALL_ADMIN_PERMISSIONS],
+        active: true,
+        createdBy: 'SYSTEM',
+        createdAt: primary.createdAt,
+        updatedAt: primary.createdAt,
+        isPrimarySuperAdmin: true,
+      });
+    }
+    for (const u of stored) {
+      list.push({
+        username: u.username,
+        displayName: u.displayName,
+        role: u.role,
+        permissions: u.permissions,
+        active: u.active,
+        createdBy: u.createdBy,
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt,
+      });
+    }
+    return { success: true, data: list };
+  } catch (err) {
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
+  }
+}
+
+export async function createSandboxAdminUser(
+  token: string,
+  input: {
+    username: string;
+    displayName: string;
+    password: string;
+    permissions: AdminPermission[];
+    active: boolean;
+  },
+): Promise<ApiResponse<AdminUserRecord>> {
+  try {
+    const actor = requireSandboxPermission(token, 'manage_users');
+    const username = input.username.trim();
+    if (!/^[a-zA-Z0-9._@-]{3,40}$/.test(username)) {
+      return { success: false, error: 'Username must be 3–40 characters (letters, digits, . _ @ -).' };
+    }
+    if (input.password.length < 8) {
+      return { success: false, error: 'Password must be at least 8 characters long.' };
+    }
+    const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
+    const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+    if (
+      (primary && primary.username.toLowerCase() === username.toLowerCase()) ||
+      users.some((u) => u.username.toLowerCase() === username.toLowerCase())
+    ) {
+      return { success: false, error: 'A user with this username already exists.' };
+    }
+
+    const saltHex = generateRandomHex(16);
+    const hashHex = await hashPassphrase(input.password, saltHex);
+    const nowIso = new Date().toISOString();
+    const record: StoredSandboxUser = {
+      username,
+      displayName: input.displayName.trim() || username,
+      role: 'admin',
+      saltHex,
+      hashHex,
+      permissions: sanitizePermissions(input.permissions),
+      active: input.active,
+      createdBy: actor,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    users.push(record);
+    writeJson(ADMIN_USERS_KEY, users);
+    appendLog(actor, 'CREATE_USER', username, `Created user with ${record.permissions.length} permission(s).`);
+
+    return {
+      success: true,
+      data: {
+        username: record.username,
+        displayName: record.displayName,
+        role: record.role,
+        permissions: record.permissions,
+        active: record.active,
+        createdBy: record.createdBy,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      },
+    };
+  } catch (err) {
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
+  }
+}
+
+export function updateSandboxAdminUser(
+  token: string,
+  input: {
+    username: string;
+    displayName?: string;
+    permissions: AdminPermission[];
+    active: boolean;
+  },
+): ApiResponse<AdminUserRecord> {
+  try {
+    const actor = requireSandboxPermission(token, 'manage_users');
+    const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
+    if (primary && primary.username.toLowerCase() === input.username.trim().toLowerCase()) {
+      return { success: false, error: 'Primary Super Admin cannot be modified.' };
+    }
+    const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+    const idx = users.findIndex((u) => u.username.toLowerCase() === input.username.trim().toLowerCase());
+    if (idx === -1) return { success: false, error: 'User not found.' };
+
+    const updated: StoredSandboxUser = {
+      ...users[idx],
+      displayName: input.displayName?.trim() || users[idx].displayName,
+      permissions: sanitizePermissions(input.permissions),
+      active: input.active,
+      updatedAt: new Date().toISOString(),
+    };
+    users[idx] = updated;
+    writeJson(ADMIN_USERS_KEY, users);
+    appendLog(
+      actor,
+      'UPDATE_USER_ACCESS',
+      updated.username,
+      `Active=${updated.active ? 'YES' : 'NO'}, Permissions=${updated.permissions.join(',')}`,
+    );
+
+    return {
+      success: true,
+      data: {
+        username: updated.username,
+        displayName: updated.displayName,
+        role: updated.role,
+        permissions: updated.permissions,
+        active: updated.active,
+        createdBy: updated.createdBy,
+        createdAt: updated.createdAt,
+        updatedAt: updated.updatedAt,
+      },
+    };
+  } catch (err) {
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
+  }
+}
+
+export async function resetSandboxAdminUserPassword(
+  token: string,
+  username: string,
+  newPassword: string,
+): Promise<ApiResponse<boolean>> {
+  try {
+    const actor = requireSandboxPermission(token, 'manage_users');
+    if (newPassword.length < 8) {
+      return { success: false, error: 'Password must be at least 8 characters long.' };
+    }
+    const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
+    if (primary && primary.username.toLowerCase() === username.trim().toLowerCase()) {
+      return { success: false, error: 'Change primary Super Admin password via Script Properties.' };
+    }
+    const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+    const idx = users.findIndex((u) => u.username.toLowerCase() === username.trim().toLowerCase());
+    if (idx === -1) return { success: false, error: 'User not found.' };
+
+    const saltHex = generateRandomHex(16);
+    const hashHex = await hashPassphrase(newPassword, saltHex);
+    users[idx] = { ...users[idx], saltHex, hashHex, updatedAt: new Date().toISOString() };
+    writeJson(ADMIN_USERS_KEY, users);
+    appendLog(actor, 'RESET_PASSWORD', users[idx].username, 'Password reset by Super Admin.');
+    return { success: true, data: true };
+  } catch (err) {
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
+  }
+}
+
+export function deleteSandboxAdminUser(token: string, username: string): ApiResponse<boolean> {
+  try {
+    const actor = requireSandboxPermission(token, 'manage_users');
+    const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
+    if (primary && primary.username.toLowerCase() === username.trim().toLowerCase()) {
+      return { success: false, error: 'Primary Super Admin cannot be deleted.' };
+    }
+    const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
+    const next = users.filter((u) => u.username.toLowerCase() !== username.trim().toLowerCase());
+    if (next.length === users.length) return { success: false, error: 'User not found.' };
+
+    writeJson(ADMIN_USERS_KEY, next);
+    appendLog(actor, 'DELETE_USER', username.trim(), 'Deleted user account.');
+    return { success: true, data: true };
+  } catch (err) {
+    return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
   }
 }

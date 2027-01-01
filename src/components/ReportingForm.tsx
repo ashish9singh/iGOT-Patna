@@ -18,6 +18,7 @@ import {
 } from '../types/portal';
 import { submitTeacherReport } from '../utils/api';
 import { toProperCasePreservingAbbreviations } from '../utils/formatting';
+import { extractRedTextFromImage } from '../utils/redTextExtractor';
 import { validateReportFormFields } from '../utils/validation';
 import { ScreenshotUploader } from './ScreenshotUploader';
 import { TurnstileWidget } from './TurnstileWidget';
@@ -40,6 +41,7 @@ const INITIAL_VALUES: ReportFormValues = {
   schoolName: '',
   block: '',
   problemDescription: '',
+  problemType: '',
 };
 
 const INPUT_BASE =
@@ -76,8 +78,11 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
       [field]: value,
       ...(field === 'teacherType' && value !== 'Other' ? { otherTeacherType: '' } : {}),
     }));
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    if (field !== 'problemType') {
+      const errorKey = field as keyof SubmissionFormErrors;
+      if (errors[errorKey]) {
+        setErrors((prev) => ({ ...prev, [errorKey]: undefined }));
+      }
     }
     if (serverError) setServerError(null);
   };
@@ -719,6 +724,16 @@ export function ReportingForm({ language, turnstileSiteKey, onSuccess }: Reporti
                   if (next && errors.screenshot) {
                     setErrors((prev) => ({ ...prev, screenshot: undefined }));
                   }
+                  if (!next) {
+                    setValues((prev) => ({ ...prev, problemType: '' }));
+                    return;
+                  }
+                  const capturedUrl = next.previewUrl;
+                  void extractRedTextFromImage(capturedUrl).then((detectedText) => {
+                    if (detectedText) {
+                      setValues((prev) => ({ ...prev, problemType: detectedText }));
+                    }
+                  });
                 }}
                 onError={(msg) => setErrors((prev) => ({ ...prev, screenshot: msg }))}
               />

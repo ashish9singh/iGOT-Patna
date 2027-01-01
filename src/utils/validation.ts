@@ -231,6 +231,7 @@ export function validateReportFormFields(
   const schoolName = toProperCasePreservingAbbreviations(sanitizePlainText(values.schoolName, 160));
   const block = toProperCasePreservingAbbreviations(sanitizePlainText(values.block, 80));
   const problemDescription = sanitizePlainText(values.problemDescription, 1000);
+  const problemType = sanitizePlainText(values.problemType, 200);
 
   if (!teacherName) {
     errors.teacherName = isHi
@@ -347,6 +348,7 @@ export function validateReportFormFields(
       schoolName,
       block,
       problemDescription,
+      problemType,
     },
   };
 }

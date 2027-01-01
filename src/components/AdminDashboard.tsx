@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  Users,
 } from 'lucide-react';
 import {
   CATEGORY_LABELS,
@@ -23,6 +24,7 @@ import {
   REPORT_STATUS_OPTIONS,
   TEACHER_TYPE_OPTIONS,
   type AdminLogEntry,
+  type AdminPermission,
   type AdminSession,
   type DashboardStatistics,
   type ReportSearchFilters,
@@ -43,6 +45,7 @@ import { DeploymentView } from './DeploymentView';
 import { ReportDetailModal } from './ReportDetailModal';
 import { ReportingForm } from './ReportingForm';
 import { SuccessScreen } from './SuccessScreen';
+import { UserManagementView } from './UserManagementView';
 
 interface AdminDashboardProps {
   language: Language;
@@ -52,7 +55,7 @@ interface AdminDashboardProps {
   onConfigChanged: () => void;
 }
 
-type AdminTab = 'reports' | 'submit' | 'logs' | 'setup';
+type AdminTab = 'reports' | 'submit' | 'logs' | 'users' | 'setup';
 
 const EMPTY_FILTERS: ReportSearchFilters = {
   query: '',
@@ -95,7 +98,29 @@ export function AdminDashboard({
   onConfigChanged,
 }: AdminDashboardProps) {
   const isHi = language === 'hi';
-  const [activeTab, setActiveTab] = useState<AdminTab>('reports');
+  const hasPerm = useCallback(
+    (perm: AdminPermission) =>
+      session.role === 'super_admin' || session.permissions.includes(perm),
+    [session.role, session.permissions],
+  );
+  const canViewReports = hasPerm('view_reports');
+  const canExportCsv = hasPerm('export_csv');
+  const canSubmitReports = hasPerm('submit_reports');
+  const canViewLogs = hasPerm('view_logs');
+  const canManageUsers = session.role === 'super_admin' || hasPerm('manage_users');
+  const canManageSetup = hasPerm('manage_setup');
+
+  const initialTab: AdminTab = canViewReports
+    ? 'reports'
+    : canSubmitReports
+      ? 'submit'
+      : canViewLogs
+        ? 'logs'
+        : canManageUsers
+          ? 'users'
+          : 'setup';
+
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [stats, setStats] = useState<DashboardStatistics>(EMPTY_STATS);
   const [reports, setReports] = useState<TeacherReport[]>([]);
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
@@ -113,20 +138,22 @@ export function AdminDashboard({
     try {
       const [statsRes, reportsRes, logsRes] = await Promise.all([
         fetchDashboardStatistics(session),
-        searchAdminReports(session, filters),
-        fetchAdminAuditLogs(session),
+        canViewReports ? searchAdminReports(session, filters) : Promise.resolve(null),
+        canViewLogs ? fetchAdminAuditLogs(session) : Promise.resolve(null),
       ]);
 
-      if (statsRes.code === 'UNAUTHORIZED' || reportsRes.code === 'UNAUTHORIZED') {
+      if (statsRes.code === 'UNAUTHORIZED' || reportsRes?.code === 'UNAUTHORIZED') {
         onLogout();
         return;
       }
 
       if (statsRes.success && statsRes.data) setStats(statsRes.data);
-      if (reportsRes.success && reportsRes.data) setReports(reportsRes.data);
-      else if (reportsRes.error) setError(reportsRes.error);
+      if (reportsRes) {
+        if (reportsRes.success && reportsRes.data) setReports(reportsRes.data);
+        else if (reportsRes.error) setError(reportsRes.error);
+      }
 
-      if (logsRes.success && logsRes.data) setLogs(logsRes.data);
+      if (logsRes && logsRes.success && logsRes.data) setLogs(logsRes.data);
     } catch {
       setError(
         isHi
@@ -136,7 +163,7 @@ export function AdminDashboard({
     } finally {
       setIsLoading(false);
     }
-  }, [session, filters, onLogout, isHi]);
+  }, [session, filters, onLogout, isHi, canViewReports, canViewLogs]);
 
   useEffect(() => {
     void loadData();
@@ -180,7 +207,13 @@ export function AdminDashboard({
           </h1>
           <p className="mt-1 text-xs text-slate-600">
             {isHi ? 'लॉगिन यूज़र:' : 'Signed in as'}{' '}
-            <span className="font-semibold text-slate-900">{session.email}</span> ·{' '}
+            <span className="font-semibold text-slate-900">{session.email}</span>
+            {session.role === 'super_admin' && (
+              <span className="ml-1.5 rounded bg-[#E8EEF5] px-1.5 py-0.5 text-[10px] font-bold text-[#0F2A4A]">
+                Super Admin
+              </span>
+            )}{' '}
+            ·{' '}
             {session.mode === 'gas'
               ? isHi
                 ? 'लाइव Google Sheets व Drive'
@@ -205,21 +238,23 @@ export function AdminDashboard({
                 />
                 {isHi ? 'रिफ़्रेश' : 'Refresh'}
               </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                disabled={reports.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#145C36] rounded-md hover:bg-[#157343] disabled:opacity-50 transition-colors min-h-[38px]"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                {isHi ? 'CSV डाउनलोड करें' : 'Export CSV'}
-              </button>
+              {canExportCsv && (
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  disabled={reports.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#145C36] rounded-md hover:bg-[#157343] disabled:opacity-50 transition-colors min-h-[38px]"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isHi ? 'CSV डाउनलोड करें' : 'Export CSV'}
+                </button>
+              )}
             </>
           )}
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors min-h-[38px]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 border border-red-700 rounded-md hover:bg-red-700 transition-colors min-h-[38px]"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             {isHi ? 'लॉग आउट' : 'Sign Out'}
@@ -256,68 +291,93 @@ export function AdminDashboard({
       {/* All Reporting & Setup Tabs inside Admin Login */}
       <div className="flex items-center justify-between gap-4 border-b border-slate-200 overflow-x-auto">
         <div className="flex items-center gap-5 sm:gap-6" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'reports'}
-            onClick={() => setActiveTab('reports')}
-            className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'reports'
-                ? 'border-[#0F2A4A] text-[#0F2A4A]'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
-            {isHi ? 'रिपोर्ट सूची' : 'Teacher Reports'}
-          </button>
+          {canViewReports && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'reports'}
+              onClick={() => setActiveTab('reports')}
+              className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'reports'
+                  ? 'border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+              {isHi ? 'रिपोर्ट सूची' : 'Teacher Reports'}
+            </button>
+          )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'submit'}
-            onClick={() => {
-              setActiveTab('submit');
-              setAdminSubmitResult(null);
-            }}
-            className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'submit'
-                ? 'border-[#0F2A4A] text-[#0F2A4A]'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <FilePlus2 className="w-4 h-4" aria-hidden="true" />
-            {isHi ? 'नई रिपोर्ट दर्ज करें' : 'New Report'}
-          </button>
+          {canSubmitReports && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'submit'}
+              onClick={() => {
+                setActiveTab('submit');
+                setAdminSubmitResult(null);
+              }}
+              className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'submit'
+                  ? 'border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <FilePlus2 className="w-4 h-4" aria-hidden="true" />
+              {isHi ? 'नई रिपोर्ट दर्ज करें' : 'New Report'}
+            </button>
+          )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'logs'}
-            onClick={() => setActiveTab('logs')}
-            className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'logs'
-                ? 'border-[#0F2A4A] text-[#0F2A4A]'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <History className="w-4 h-4" aria-hidden="true" />
-            {isHi ? 'एडमिन लॉग' : 'Admin Logs'}
-          </button>
+          {canViewLogs && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'logs'}
+              onClick={() => setActiveTab('logs')}
+              className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'logs'
+                  ? 'border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <History className="w-4 h-4" aria-hidden="true" />
+              {isHi ? 'एडमिन लॉग' : 'Admin Logs'}
+            </button>
+          )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'setup'}
-            onClick={() => setActiveTab('setup')}
-            className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'setup'
-                ? 'border-[#0F2A4A] text-[#0F2A4A]'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Settings className="w-4 h-4" aria-hidden="true" />
-            {isHi ? 'गाइड व सेटअप' : 'Setup & Guide'}
-          </button>
+          {canManageUsers && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'users'}
+              onClick={() => setActiveTab('users')}
+              className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'users'
+                  ? 'border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-4 h-4" aria-hidden="true" />
+              {isHi ? 'यूज़र प्रबंधन' : 'Users'}
+            </button>
+          )}
+
+          {canManageSetup && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'setup'}
+              onClick={() => setActiveTab('setup')}
+              className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'setup'
+                  ? 'border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+              {isHi ? 'गाइड व सेटअप' : 'Setup & Guide'}
+            </button>
+          )}
         </div>
 
         {activeTab === 'reports' && (
@@ -477,6 +537,9 @@ export function AdminDashboard({
                   <th className="py-3 px-4 whitespace-nowrap">
                     {isHi ? 'विद्यालय व प्रखंड' : 'School & Block'}
                   </th>
+                  <th className="py-3 px-4 whitespace-nowrap">
+                    {isHi ? 'समस्या प्रकार' : 'Problem Type'}
+                  </th>
                   <th className="py-3 px-4 whitespace-nowrap">UDISE</th>
                   <th className="py-3 px-4 whitespace-nowrap">{isHi ? 'स्थिति' : 'Status'}</th>
                   <th className="py-3 px-4 text-right whitespace-nowrap">
@@ -487,7 +550,7 @@ export function AdminDashboard({
               <tbody className="divide-y divide-slate-100">
                 {reports.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 px-6 text-center">
+                    <td colSpan={9} className="py-12 px-6 text-center">
                       <p className="text-sm font-semibold text-slate-800">
                         {isLoading
                           ? isHi
@@ -540,6 +603,14 @@ export function AdminDashboard({
                           {report.schoolName}
                         </div>
                         <div className="text-xs text-slate-500">{report.block}</div>
+                      </td>
+                      <td className="py-3 px-4 max-w-[200px]">
+                        <div
+                          className="text-xs font-medium text-red-700 truncate"
+                          title={report.problemType || ''}
+                        >
+                          {report.problemType || '—'}
+                        </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-slate-700 tabular-data whitespace-nowrap">
                         {report.udiseCode}
@@ -641,7 +712,13 @@ export function AdminDashboard({
         </div>
       )}
 
-      {activeTab === 'setup' && (
+      {activeTab === 'users' && canManageUsers && (
+        <div className="pt-2">
+          <UserManagementView language={language} session={session} />
+        </div>
+      )}
+
+      {activeTab === 'setup' && canManageSetup && (
         <div className="pt-2">
           <DeploymentView language={language} onConfigChanged={onConfigChanged} />
         </div>

@@ -25,7 +25,18 @@ export function downloadReportsAsCsv(reports: TeacherReport[], filePrefix = 'Pat
     'Admin_Remarks',
     'Last_Updated',
     'Problem_Description',
+    'Problem_Type',
+    'Screenshot_Link',
   ];
+
+  const buildDriveViewLink = (fileId: string, explicitUrl?: string): string => {
+    if (explicitUrl && /^https:\/\/drive\.google\.com\//i.test(explicitUrl)) {
+      return explicitUrl;
+    }
+    const cleaned = String(fileId ?? '').trim();
+    if (!cleaned || cleaned.startsWith('sandbox_drive_')) return '';
+    return `https://drive.google.com/file/d/${encodeURIComponent(cleaned)}/view`;
+  };
 
   const rows = reports.map((r) => [
     r.referenceNo,
@@ -46,6 +57,8 @@ export function downloadReportsAsCsv(reports: TeacherReport[], filePrefix = 'Pat
     r.adminRemarks,
     r.lastUpdated,
     r.problemDescription ?? '',
+    r.problemType ?? '',
+    buildDriveViewLink(r.screenshotFileId, r.screenshotUrl),
   ]);
 
   const csvLines = [

@@ -11,6 +11,7 @@ var SHEET_NAMES = {
   SETTINGS: 'Settings',
   BLOCKS: 'Block_Master',
   DASHBOARD: 'Dashboard_Data',
+  USERS: 'Admin_Users',
 };
 
 var REPORT_HEADERS = [
@@ -31,6 +32,8 @@ var REPORT_HEADERS = [
   'Admin_Remarks',
   'Last_Updated',
   'Problem_Description',
+  'Problem_Type',
+  'Screenshot_Link',
 ];
 
 var LOG_HEADERS = ['Timestamp', 'Admin_Email', 'Action', 'Reference_No', 'Details'];
@@ -38,6 +41,19 @@ var LOG_HEADERS = ['Timestamp', 'Admin_Email', 'Action', 'Reference_No', 'Detail
 var SETTINGS_HEADERS = ['Setting_Key', 'Setting_Value', 'Description'];
 
 var BLOCK_HEADERS = ['Block_Code', 'Block_Name', 'District', 'State', 'Active'];
+
+var USER_HEADERS = [
+  'Username',
+  'Display_Name',
+  'Role',
+  'Password_Salt',
+  'Password_Hash',
+  'Permissions_JSON',
+  'Active',
+  'Created_By',
+  'Created_At',
+  'Updated_At',
+];
 
 var OFFICIAL_PATNA_BLOCKS = [
   'Athmalgola',
@@ -147,6 +163,17 @@ function createRequiredSheets(spreadsheet) {
     'Last_Refreshed',
   ]);
   dashSheet.setFrozenRows(1);
+
+  // 6. Admin_Users (RBAC accounts created by Super Admin)
+  var usersSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.USERS, USER_HEADERS);
+  usersSheet.setFrozenRows(1);
+}
+
+function ensureUsersSheet_(ss) {
+  var spreadsheet = ss || getSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(spreadsheet, SHEET_NAMES.USERS, USER_HEADERS);
+  sheet.setFrozenRows(1);
+  return sheet;
 }
 
 function ensureSheetWithHeaders_(ss, name, headers) {
@@ -255,6 +282,10 @@ function saveTeacherReport(data, referenceNo, screenshotFileId) {
 
   var nowIso = new Date().toISOString();
 
+  var driveViewUrl = screenshotFileId
+    ? 'https://drive.google.com/file/d/' + encodeURIComponent(screenshotFileId) + '/view'
+    : '';
+
   var rowValues = [
     referenceNo,
     nowIso,
@@ -273,10 +304,14 @@ function saveTeacherReport(data, referenceNo, screenshotFileId) {
     '',
     nowIso,
     escapeFormulaCell_(data.problemDescription || ''),
+    escapeFormulaCell_(data.problemType || ''),
+    driveViewUrl,
   ];
 
   if (sheet.getLastColumn() < REPORT_HEADERS.length) {
-    sheet.getRange(1, 17).setValue('Problem_Description').setFontWeight('bold');
+    for (var col = sheet.getLastColumn() + 1; col <= REPORT_HEADERS.length; col++) {
+      sheet.getRange(1, col).setValue(REPORT_HEADERS[col - 1]).setFontWeight('bold');
+    }
   }
 
   var nextRow = sheet.getLastRow() + 1;

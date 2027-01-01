@@ -86,7 +86,7 @@ export function ScreenshotUploader({
     <div className="relative space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <label htmlFor="screenshot-input" className="block text-sm font-semibold text-slate-900">
-          {isHi ? '10. समस्या / त्रुटि का स्क्रीनशॉट' : '10. Screenshot of Problem / Error'}{' '}
+          {isHi ? '11. समस्या / त्रुटि का स्क्रीनशॉट' : '11. Screenshot of Problem / Error'}{' '}
           <span className="text-red-700" aria-hidden="true">*</span>
         </label>
         <span className="text-xs text-slate-500">

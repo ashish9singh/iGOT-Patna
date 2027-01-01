@@ -51,6 +51,7 @@ function validateSubmission(payload) {
   var schoolName = toProperCasePreservingAbbreviations_(sanitizeText_(payload.schoolName, 160));
   var block = toProperCasePreservingAbbreviations_(sanitizeText_(payload.block, 80));
   var problemDescription = sanitizeText_(payload.problemDescription, 1000);
+  var problemType = sanitizeText_(payload.problemType, 200);
 
   if (!teacherName || teacherName.length < 2 || teacherName.length > 100) {
     return { valid: false, error: 'Teacher / Staff Name is required (2–100 characters).' };
@@ -157,6 +158,7 @@ function validateSubmission(payload) {
       schoolName: schoolName,
       block: block,
       problemDescription: problemDescription,
+      problemType: problemType,
     },
     screenshot: {
       bytes: bytes,

@@ -6,6 +6,36 @@
  */
 
 var SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+var ALL_ADMIN_PERMISSIONS = [
+  'view_reports',
+  'view_screenshots',
+  'update_status',
+  'export_csv',
+  'submit_reports',
+  'view_logs',
+  'manage_setup',
+  'manage_users',
+];
+
+function sanitizePermissions_(list) {
+  if (!Array.isArray(list)) return [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var p = String(list[i] || '').trim();
+    if (ALL_ADMIN_PERMISSIONS.indexOf(p) !== -1 && out.indexOf(p) === -1) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+function hashUserPassword_(password, salt) {
+  var value = String(salt) + ':' + String(password);
+  for (var i = 0; i < 20; i++) {
+    value = computeSha256Hex_(value + ':' + String(salt));
+  }
+  return value;
+}
 
 /**
  * Neutralizes spreadsheet formula injection attacks (DDE/CSV injection).
@@ -206,15 +236,41 @@ function authenticateAdmin_(payload) {
     .map(function (item) { return item.trim().toLowerCase(); })
     .filter(Boolean);
 
-  var matchesUsername =
+  var matchesSuperUsername =
     Boolean(configuredUsername) &&
     constantTimeEquals_(loginIdLower, configuredUsername.toLowerCase());
   var matchesEmailAllowlist = allowlist.indexOf(loginIdLower) !== -1;
 
-  var candidateHash = computeSha256Hex_(passphrase);
-  var isValidPass = constantTimeEquals_(candidateHash, expectedHash);
+  // 1. Check Primary Super Admin (Script Properties)
+  if (matchesSuperUsername || matchesEmailAllowlist) {
+    var candidateHash = computeSha256Hex_(passphrase);
+    if (!constantTimeEquals_(candidateHash, expectedHash)) {
+      cache.put(failKey, String(failCount + 1), 900);
+      return {
+        success: false,
+        code: 'INVALID_CREDENTIALS',
+        error: 'Invalid administrator username or password.',
+      };
+    }
 
-  if ((!matchesUsername && !matchesEmailAllowlist) || !isValidPass) {
+    cache.remove(failKey);
+    var displayIdentity = matchesSuperUsername ? configuredUsername : loginIdRaw;
+    return issueAdminSession_(displayIdentity, displayIdentity, 'super_admin', ALL_ADMIN_PERMISSIONS.slice(), sessionSecret, cache);
+  }
+
+  // 2. Check RBAC users stored in Admin_Users worksheet
+  var userRecord = findAdminUserRow_(loginIdLower);
+  if (!userRecord || String(userRecord.active).toUpperCase() !== 'YES') {
+    cache.put(failKey, String(failCount + 1), 900);
+    return {
+      success: false,
+      code: 'INVALID_CREDENTIALS',
+      error: 'Invalid administrator username or password.',
+    };
+  }
+
+  var computedUserHash = hashUserPassword_(passphrase, userRecord.salt);
+  if (!constantTimeEquals_(computedUserHash, userRecord.hash)) {
     cache.put(failKey, String(failCount + 1), 900);
     return {
       success: false,
@@ -224,25 +280,45 @@ function authenticateAdmin_(payload) {
   }
 
   cache.remove(failKey);
+  var userPerms = sanitizePermissions_(userRecord.permissions);
+  var userRole = userRecord.role === 'super_admin' ? 'super_admin' : 'admin';
+  return issueAdminSession_(
+    userRecord.username,
+    userRecord.displayName || userRecord.username,
+    userRole,
+    userRole === 'super_admin' ? ALL_ADMIN_PERMISSIONS.slice() : userPerms,
+    sessionSecret,
+    cache
+  );
+}
 
-  var displayIdentity = matchesUsername ? configuredUsername : loginIdRaw;
+function issueAdminSession_(username, displayName, role, permissions, sessionSecret, cache) {
   var rawToken = Utilities.getUuid() + '-' + Utilities.getUuid();
   var tokenKey = 'sess_' + computeSha256Hex_(rawToken + sessionSecret).substring(0, 40);
   var expiresAtMs = Date.now() + SESSION_TTL_SECONDS * 1000;
 
   cache.put(
     tokenKey,
-    JSON.stringify({ email: displayIdentity, expiresAtMs: expiresAtMs }),
+    JSON.stringify({
+      email: username,
+      displayName: displayName,
+      role: role,
+      permissions: permissions,
+      expiresAtMs: expiresAtMs,
+    }),
     SESSION_TTL_SECONDS
   );
 
-  logAdminAction(displayIdentity, 'LOGIN', 'SYSTEM', 'Administrator signed in.');
+  logAdminAction(username, 'LOGIN', 'SYSTEM', 'Signed in (' + role + ').');
 
   return {
     success: true,
     data: {
       token: rawToken,
-      email: displayIdentity,
+      email: username,
+      displayName: displayName,
+      role: role,
+      permissions: permissions,
       mode: 'gas',
       expiresAt: new Date(expiresAtMs).toISOString(),
     },
@@ -250,9 +326,9 @@ function authenticateAdmin_(payload) {
 }
 
 /**
- * Validates session token on every protected admin endpoint.
+ * Validates session token on every protected admin endpoint and returns session object.
  */
-function requireAdminSession_(sessionToken) {
+function requireAdminSessionObj_(sessionToken) {
   var token = String(sessionToken || '').trim();
   if (!token) {
     var err = new Error('Authentication required. Please sign in.');
@@ -283,7 +359,23 @@ function requireAdminSession_(sessionToken) {
     throw staleErr;
   }
 
-  return session.email;
+  session.role = session.role || 'super_admin';
+  session.permissions = Array.isArray(session.permissions) ? session.permissions : ALL_ADMIN_PERMISSIONS.slice();
+  return session;
+}
+
+function requireAdminSession_(sessionToken) {
+  return requireAdminSessionObj_(sessionToken).email;
+}
+
+function requirePermission_(sessionToken, permission) {
+  var sess = requireAdminSessionObj_(sessionToken);
+  if (sess.role === 'super_admin' || sess.permissions.indexOf(permission) !== -1) {
+    return sess.email;
+  }
+  var err = new Error('Access denied: missing permission "' + permission + '".');
+  err.code = 'FORBIDDEN';
+  throw err;
 }
 
 function revokeAdminSession_(sessionToken) {

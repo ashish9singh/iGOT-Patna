@@ -1,26 +1,34 @@
-import type {
-  AdminLogEntry,
-  AdminSession,
-  ApiResponse,
-  BackendConnectionConfig,
-  DashboardStatistics,
-  ReportFormValues,
-  ReportSearchFilters,
-  ReportStatus,
-  SubmissionResult,
-  TeacherReport,
-  ValidatedScreenshot,
+import {
+  ALL_ADMIN_PERMISSIONS,
+  type AdminLogEntry,
+  type AdminPermission,
+  type AdminSession,
+  type AdminUserRecord,
+  type ApiResponse,
+  type BackendConnectionConfig,
+  type DashboardStatistics,
+  type ReportFormValues,
+  type ReportSearchFilters,
+  type ReportStatus,
+  type SubmissionResult,
+  type TeacherReport,
+  type ValidatedScreenshot,
 } from '../types/portal';
 import {
   claimSandboxAdmin,
+  createSandboxAdminUser,
+  deleteSandboxAdminUser,
   getSandboxAuditLogs,
   getSandboxDashboardStats,
   getSandboxScreenshot,
+  listSandboxAdminUsers,
   loginSandboxAdmin,
   logoutSandboxAdmin,
   logSandboxExport,
+  resetSandboxAdminUserPassword,
   searchSandboxReports,
   submitReportSandbox,
+  updateSandboxAdminUser,
   updateSandboxReportStatus,
 } from './localSandbox';
 
@@ -240,6 +248,7 @@ export async function submitTeacherReport(
       schoolName: values.schoolName,
       block: values.block,
       problemDescription: values.problemDescription,
+      problemType: values.problemType,
       turnstileToken,
       screenshot: {
         base64Data: screenshot.base64Data,
@@ -261,11 +270,30 @@ export async function adminLogin(
   const { mode } = getBackendConfig();
   const cleanedUsername = username.trim();
   if (mode === 'gas') {
-    return postToGas<AdminSession>('adminLogin', {
+    const res = await postToGas<AdminSession>('adminLogin', {
       username: cleanedUsername,
       email: cleanedUsername.toLowerCase(),
       passphrase,
     });
+    if (res.success && res.data) {
+      // Backwards compatibility if live Apps Script hasn't been redeployed with RBAC fields yet
+      const role = res.data.role ?? 'super_admin';
+      const permissions =
+        Array.isArray(res.data.permissions) && res.data.permissions.length > 0
+          ? res.data.permissions
+          : role === 'super_admin'
+            ? [...ALL_ADMIN_PERMISSIONS]
+            : [];
+      return {
+        ...res,
+        data: {
+          ...res.data,
+          role,
+          permissions,
+        },
+      };
+    }
+    return res;
   }
   if (isFirstRunClaim) {
     return claimSandboxAdmin(cleanedUsername, passphrase);
@@ -320,15 +348,16 @@ export async function updateAdminReport(
   referenceNo: string,
   status: ReportStatus,
   adminRemarks: string,
+  problemType?: string,
 ): Promise<ApiResponse<TeacherReport>> {
   if (session.mode === 'gas') {
     return postToGas<TeacherReport>(
       'updateReportStatus',
-      { referenceNo, status, adminRemarks },
+      { referenceNo, status, adminRemarks, ...(problemType !== undefined ? { problemType } : {}) },
       session.token,
     );
   }
-  return updateSandboxReportStatus(session.token, referenceNo, status, adminRemarks);
+  return updateSandboxReportStatus(session.token, referenceNo, status, adminRemarks, problemType);
 }
 
 export async function logAdminExport(
@@ -348,4 +377,65 @@ export async function fetchAdminAuditLogs(
     return postToGas<AdminLogEntry[]>('getAuditLogs', {}, session.token);
   }
   return getSandboxAuditLogs(session.token);
+}
+
+export async function fetchAdminUsers(
+  session: AdminSession,
+): Promise<ApiResponse<AdminUserRecord[]>> {
+  if (session.mode === 'gas') {
+    return postToGas<AdminUserRecord[]>('listAdminUsers', {}, session.token);
+  }
+  return listSandboxAdminUsers(session.token);
+}
+
+export async function createAdminUser(
+  session: AdminSession,
+  input: {
+    username: string;
+    displayName: string;
+    password: string;
+    permissions: AdminPermission[];
+    active: boolean;
+  },
+): Promise<ApiResponse<AdminUserRecord>> {
+  if (session.mode === 'gas') {
+    return postToGas<AdminUserRecord>('createAdminUser', { ...input }, session.token);
+  }
+  return createSandboxAdminUser(session.token, input);
+}
+
+export async function updateAdminUser(
+  session: AdminSession,
+  input: {
+    username: string;
+    displayName?: string;
+    permissions: AdminPermission[];
+    active: boolean;
+  },
+): Promise<ApiResponse<AdminUserRecord>> {
+  if (session.mode === 'gas') {
+    return postToGas<AdminUserRecord>('updateAdminUser', { ...input }, session.token);
+  }
+  return updateSandboxAdminUser(session.token, input);
+}
+
+export async function resetAdminUserPassword(
+  session: AdminSession,
+  username: string,
+  newPassword: string,
+): Promise<ApiResponse<boolean>> {
+  if (session.mode === 'gas') {
+    return postToGas<boolean>('resetAdminUserPassword', { username, newPassword }, session.token);
+  }
+  return resetSandboxAdminUserPassword(session.token, username, newPassword);
+}
+
+export async function deleteAdminUser(
+  session: AdminSession,
+  username: string,
+): Promise<ApiResponse<boolean>> {
+  if (session.mode === 'gas') {
+    return postToGas<boolean>('deleteAdminUser', { username }, session.token);
+  }
+  return deleteSandboxAdminUser(session.token, username);
 }

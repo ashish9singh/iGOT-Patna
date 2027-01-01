@@ -159,19 +159,20 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="border-t border-slate-100 bg-[#F8FAFC]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 text-center text-xs text-slate-600">
-            Developed by <span className="font-semibold text-[#0F2A4A]">Ashish</span>, For Tech
-            support Whatsapp on{' '}
+        <div className="border-t border-amber-300 bg-[#FFF8EB]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-center gap-2 text-center text-xs sm:text-sm font-semibold text-[#0F2A4A]">
+            <span>
+              Developed by <span className="text-[#9E4F0A] font-bold">Ashish</span>, For Tech
+              support Whatsapp on
+            </span>
             <a
               href="https://wa.me/917319677910"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-[#145C36] hover:underline font-mono tabular-data"
+              className="inline-flex items-center gap-1 rounded-md bg-[#145C36] px-2.5 py-1 text-xs sm:text-sm font-bold text-white hover:bg-[#157343] font-mono tabular-data transition-colors"
             >
               7319677910
             </a>
-            .
           </div>
         </div>
       </footer>

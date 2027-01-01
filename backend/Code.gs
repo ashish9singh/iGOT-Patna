@@ -95,7 +95,7 @@ function doPost(e) {
       }
 
       case 'searchReports': {
-        var searchAdmin = requireAdminSession_(sessionToken);
+        var searchAdmin = requirePermission_(sessionToken, 'view_reports');
         return buildJsonResponse({
           success: true,
           data: searchReports(payload, searchAdmin),
@@ -103,40 +103,67 @@ function doPost(e) {
       }
 
       case 'getReportDetails': {
-        var detailAdmin = requireAdminSession_(sessionToken);
+        var detailAdmin = requirePermission_(sessionToken, 'view_reports');
         return buildJsonResponse(getReportDetails(payload.referenceNo, detailAdmin));
       }
 
       case 'getSecureScreenshot': {
-        var shotAdmin = requireAdminSession_(sessionToken);
+        var shotAdmin = requirePermission_(sessionToken, 'view_screenshots');
         return buildJsonResponse(
           generateSecureScreenshotAccess(payload.fileId, payload.referenceNo, shotAdmin)
         );
       }
 
       case 'updateReportStatus': {
-        var updateAdmin = requireAdminSession_(sessionToken);
+        var updateAdmin = requirePermission_(sessionToken, 'update_status');
         return buildJsonResponse(
           updateReportStatus(
             payload.referenceNo,
             payload.status,
             payload.adminRemarks,
-            updateAdmin
+            updateAdmin,
+            payload.problemType
           )
         );
       }
 
       case 'exportReports': {
-        var exportAdmin = requireAdminSession_(sessionToken);
+        var exportAdmin = requirePermission_(sessionToken, 'export_csv');
         return buildJsonResponse(exportReports(payload, exportAdmin));
       }
 
       case 'getAuditLogs': {
-        requireAdminSession_(sessionToken);
+        requirePermission_(sessionToken, 'view_logs');
         return buildJsonResponse({
           success: true,
           data: getAuditLogs_(),
         });
+      }
+
+      // ---------------- SUPER ADMIN USER MANAGEMENT ----------------
+      case 'listAdminUsers': {
+        requirePermission_(sessionToken, 'manage_users');
+        return buildJsonResponse(listAdminUsers_());
+      }
+
+      case 'createAdminUser': {
+        var createActor = requirePermission_(sessionToken, 'manage_users');
+        return buildJsonResponse(createAdminUser_(payload, createActor));
+      }
+
+      case 'updateAdminUser': {
+        var updateActor = requirePermission_(sessionToken, 'manage_users');
+        return buildJsonResponse(updateAdminUser_(payload, updateActor));
+      }
+
+      case 'resetAdminUserPassword': {
+        var resetActor = requirePermission_(sessionToken, 'manage_users');
+        return buildJsonResponse(resetAdminUserPassword_(payload, resetActor));
+      }
+
+      case 'deleteAdminUser': {
+        var deleteActor = requirePermission_(sessionToken, 'manage_users');
+        return buildJsonResponse(deleteAdminUser_(payload, deleteActor));
       }
 
       default:
