@@ -60,7 +60,9 @@ export function UserManagementView({ language, session }: UserManagementViewProp
 
   // Password reset state
   const [resetTarget, setResetTarget] = useState<string | null>(null);
+  const [resetCurrentPassword, setResetCurrentPassword] = useState('');
   const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
   const [isResetting, setIsResetting] = useState(false);
 
   // Delete confirmation state
@@ -212,7 +214,16 @@ export function UserManagementView({ language, session }: UserManagementViewProp
     }
   };
 
-  const handleResetPassword = async (username: string) => {
+  const handleResetPassword = async (username: string, isPrimaryTarget: boolean) => {
+    if (isPrimaryTarget && !resetCurrentPassword) {
+      setBanner({
+        type: 'err',
+        text: isHi
+          ? 'सुपर एडमिन पासवर्ड बदलने के लिए वर्तमान पासवर्ड दर्ज करें।'
+          : 'Enter your current password to change the Super Admin password.',
+      });
+      return;
+    }
     if (resetPasswordValue.length < 8) {
       setBanner({
         type: 'err',
@@ -222,10 +233,24 @@ export function UserManagementView({ language, session }: UserManagementViewProp
       });
       return;
     }
+    if (isPrimaryTarget && resetPasswordValue !== resetConfirmPassword) {
+      setBanner({
+        type: 'err',
+        text: isHi
+          ? 'नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खा रहे हैं।'
+          : 'New password and confirm password do not match.',
+      });
+      return;
+    }
     setIsResetting(true);
     setBanner(null);
     try {
-      const res = await resetAdminUserPassword(session, username, resetPasswordValue);
+      const res = await resetAdminUserPassword(
+        session,
+        username,
+        resetPasswordValue,
+        isPrimaryTarget ? resetCurrentPassword : undefined,
+      );
       if (!res.success) {
         setBanner({
           type: 'err',
@@ -235,7 +260,9 @@ export function UserManagementView({ language, session }: UserManagementViewProp
         return;
       }
       setResetTarget(null);
+      setResetCurrentPassword('');
       setResetPasswordValue('');
+      setResetConfirmPassword('');
       setBanner({
         type: 'ok',
         text: isHi
@@ -494,7 +521,25 @@ export function UserManagementView({ language, session }: UserManagementViewProp
                       )}
                     </div>
 
-                    {!isPrimary && (
+                    {isPrimary ? (
+                      session.role === 'super_admin' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(resetTarget === user.username ? null : user.username);
+                              setResetCurrentPassword('');
+                              setResetPasswordValue('');
+                              setResetConfirmPassword('');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                            {isHi ? 'पासवर्ड बदलें' : 'Change Password'}
+                          </button>
+                        </div>
+                      )
+                    ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 mr-2 cursor-pointer">
                           <input
@@ -509,7 +554,9 @@ export function UserManagementView({ language, session }: UserManagementViewProp
                           type="button"
                           onClick={() => {
                             setResetTarget(resetTarget === user.username ? null : user.username);
+                            setResetCurrentPassword('');
                             setResetPasswordValue('');
+                            setResetConfirmPassword('');
                           }}
                           className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
@@ -573,34 +620,70 @@ export function UserManagementView({ language, session }: UserManagementViewProp
 
                   {/* Inline Reset Password panel */}
                   {resetTarget === user.username && (
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                      <input
-                        type="password"
-                        minLength={8}
-                        autoComplete="new-password"
-                        placeholder={
-                          isHi
-                            ? `${user.username} के लिए नया पासवर्ड (न्यूनतम 8 अक्षर)`
-                            : `New password for ${user.username} (min 8 chars)`
-                        }
-                        value={resetPasswordValue}
-                        onChange={(e) => setResetPasswordValue(e.target.value)}
-                        className="flex-1 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 min-h-[36px]"
-                      />
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <div
+                        className={`grid grid-cols-1 gap-2.5 ${
+                          isPrimary ? 'sm:grid-cols-3' : 'sm:grid-cols-1'
+                        }`}
+                      >
+                        {isPrimary && (
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            placeholder={
+                              isHi ? 'वर्तमान पासवर्ड *' : 'Current password *'
+                            }
+                            value={resetCurrentPassword}
+                            onChange={(e) => setResetCurrentPassword(e.target.value)}
+                            className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 min-h-[36px]"
+                          />
+                        )}
+                        <input
+                          type="password"
+                          minLength={8}
+                          autoComplete="new-password"
+                          placeholder={
+                            isHi
+                              ? `${user.username} के लिए नया पासवर्ड (न्यूनतम 8 अक्षर)`
+                              : `New password for ${user.username} (min 8 chars)`
+                          }
+                          value={resetPasswordValue}
+                          onChange={(e) => setResetPasswordValue(e.target.value)}
+                          className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 min-h-[36px]"
+                        />
+                        {isPrimary && (
+                          <input
+                            type="password"
+                            minLength={8}
+                            autoComplete="new-password"
+                            placeholder={
+                              isHi ? 'नया पासवर्ड दोबारा लिखें *' : 'Confirm new password *'
+                            }
+                            value={resetConfirmPassword}
+                            onChange={(e) => setResetConfirmPassword(e.target.value)}
+                            className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 min-h-[36px]"
+                          />
+                        )}
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           disabled={isResetting}
-                          onClick={() => void handleResetPassword(user.username)}
-                          className="rounded-md bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163A66] disabled:opacity-60"
+                          onClick={() => void handleResetPassword(user.username, isPrimary)}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163A66] disabled:opacity-60"
                         >
+                          {isResetting && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          )}
                           {isHi ? 'पासवर्ड अपडेट करें' : 'Update Password'}
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             setResetTarget(null);
+                            setResetCurrentPassword('');
                             setResetPasswordValue('');
+                            setResetConfirmPassword('');
                           }}
                           className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
                         >

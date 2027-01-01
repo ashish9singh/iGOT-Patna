@@ -157,8 +157,8 @@ function doPost(e) {
       }
 
       case 'resetAdminUserPassword': {
-        var resetActor = requirePermission_(sessionToken, 'manage_users');
-        return buildJsonResponse(resetAdminUserPassword_(payload, resetActor));
+        var resetSession = requirePermissionObj_(sessionToken, 'manage_users');
+        return buildJsonResponse(resetAdminUserPassword_(payload, resetSession));
       }
 
       case 'deleteAdminUser': {

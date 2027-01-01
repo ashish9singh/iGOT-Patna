@@ -423,11 +423,20 @@ export async function resetAdminUserPassword(
   session: AdminSession,
   username: string,
   newPassword: string,
+  currentPassword?: string,
 ): Promise<ApiResponse<boolean>> {
   if (session.mode === 'gas') {
-    return postToGas<boolean>('resetAdminUserPassword', { username, newPassword }, session.token);
+    return postToGas<boolean>(
+      'resetAdminUserPassword',
+      {
+        username,
+        newPassword,
+        ...(currentPassword !== undefined ? { currentPassword } : {}),
+      },
+      session.token,
+    );
   }
-  return resetSandboxAdminUserPassword(session.token, username, newPassword);
+  return resetSandboxAdminUserPassword(session.token, username, newPassword, currentPassword);
 }
 
 export async function deleteAdminUser(

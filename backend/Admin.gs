@@ -418,15 +418,66 @@ function updateAdminUser_(payload, actor) {
   }
 }
 
-function resetAdminUserPassword_(payload, actor) {
+function resetAdminUserPassword_(payload, actorSession) {
+  var actor = typeof actorSession === 'string' ? actorSession : actorSession.email;
+  var actorRole = typeof actorSession === 'string' ? '' : actorSession.role;
   var username = sanitizeText_(payload && payload.username, 40);
   var newPassword = String((payload && payload.newPassword) || '');
   if (newPassword.length < 8) {
     return { success: false, error: 'New password must be at least 8 characters long.' };
   }
   var primary = getPrimarySuperAdminUsername_();
-  if (primary && primary.toLowerCase() === username.toLowerCase()) {
-    return { success: false, error: 'Update Primary Super Admin password in Script Properties.' };
+  var isTargetPrimary = Boolean(primary) && primary.toLowerCase() === username.toLowerCase();
+
+  if (isTargetPrimary) {
+    if (actorRole !== 'super_admin') {
+      return {
+        success: false,
+        code: 'FORBIDDEN',
+        error: 'Only the Primary Super Admin can change the Super Admin password.',
+      };
+    }
+
+    var currentPassword = String((payload && payload.currentPassword) || '');
+    if (!currentPassword) {
+      return { success: false, error: 'Current password is required to change the Super Admin password.' };
+    }
+
+    var cache = CacheService.getScriptCache();
+    var failKey = 'adm_pwd_fail_' + computeSha256Hex_(actor.toLowerCase()).substring(0, 16);
+    var failCount = parseInt(cache.get(failKey) || '0', 10);
+    if (failCount >= 5) {
+      return {
+        success: false,
+        code: 'THROTTLED',
+        error: 'Too many incorrect current password attempts. Please wait 15 minutes and retry.',
+      };
+    }
+
+    var lockSuper = LockService.getScriptLock();
+    if (!lockSuper.tryLock(15000)) {
+      return { success: false, error: 'Database busy. Please retry.' };
+    }
+    try {
+      var props = PropertiesService.getScriptProperties();
+      var storedHash = String(props.getProperty('ADMIN_ACCESS_HASH') || '').trim();
+      if (!verifySuperAdminPassword_(currentPassword, storedHash)) {
+        cache.put(failKey, String(failCount + 1), 900);
+        return { success: false, code: 'INVALID_CREDENTIALS', error: 'Current password is incorrect.' };
+      }
+
+      if (constantTimeEquals_(currentPassword, newPassword)) {
+        return { success: false, error: 'New password must be different from the current password.' };
+      }
+
+      var encoded = createSuperAdminPasswordHash_(newPassword);
+      props.setProperty('ADMIN_ACCESS_HASH', encoded);
+      cache.remove(failKey);
+      logAdminAction(actor, 'CHANGE_SUPER_ADMIN_PASSWORD', primary, 'Primary Super Admin password updated.');
+      return { success: true, data: true };
+    } finally {
+      lockSuper.releaseLock();
+    }
   }
 
   var lock = LockService.getScriptLock();

@@ -811,15 +811,53 @@ export async function resetSandboxAdminUserPassword(
   token: string,
   username: string,
   newPassword: string,
+  currentPassword?: string,
 ): Promise<ApiResponse<boolean>> {
   try {
-    const actor = requireSandboxPermission(token, 'manage_users');
+    const sess = requireValidSession(token);
+    if (sess.role !== 'super_admin' && !sess.permissions.includes('manage_users')) {
+      return { success: false, code: 'FORBIDDEN', error: 'Permission denied for this action.' };
+    }
     if (newPassword.length < 8) {
       return { success: false, error: 'Password must be at least 8 characters long.' };
     }
     const primary = readJson<StoredAdminCredential | null>(ADMIN_CRED_KEY, null);
     if (primary && primary.username.toLowerCase() === username.trim().toLowerCase()) {
-      return { success: false, error: 'Change primary Super Admin password via Script Properties.' };
+      if (sess.role !== 'super_admin') {
+        return {
+          success: false,
+          code: 'FORBIDDEN',
+          error: 'Only the Primary Super Admin can change the Super Admin password.',
+        };
+      }
+      if (!currentPassword) {
+        return {
+          success: false,
+          error: 'Current password is required to change the Super Admin password.',
+        };
+      }
+      const currentHash = await hashPassphrase(currentPassword, primary.saltHex);
+      let mismatch = currentHash.length ^ primary.hashHex.length;
+      for (let i = 0; i < currentHash.length; i += 1) {
+        mismatch |= currentHash.charCodeAt(i) ^ (primary.hashHex.charCodeAt(i) || 0);
+      }
+      if (mismatch !== 0) {
+        return { success: false, code: 'INVALID_CREDENTIALS', error: 'Current password is incorrect.' };
+      }
+      if (currentPassword === newPassword) {
+        return { success: false, error: 'New password must be different from the current password.' };
+      }
+
+      const newSalt = generateRandomHex(16);
+      const newHash = await hashPassphrase(newPassword, newSalt);
+      writeJson(ADMIN_CRED_KEY, { ...primary, saltHex: newSalt, hashHex: newHash });
+      appendLog(
+        sess.username,
+        'CHANGE_SUPER_ADMIN_PASSWORD',
+        primary.username,
+        'Primary Super Admin password updated.',
+      );
+      return { success: true, data: true };
     }
     const users = readJson<StoredSandboxUser[]>(ADMIN_USERS_KEY, []);
     const idx = users.findIndex((u) => u.username.toLowerCase() === username.trim().toLowerCase());
@@ -829,7 +867,7 @@ export async function resetSandboxAdminUserPassword(
     const hashHex = await hashPassphrase(newPassword, saltHex);
     users[idx] = { ...users[idx], saltHex, hashHex, updatedAt: new Date().toISOString() };
     writeJson(ADMIN_USERS_KEY, users);
-    appendLog(actor, 'RESET_PASSWORD', users[idx].username, 'Password reset by Super Admin.');
+    appendLog(sess.username, 'RESET_PASSWORD', users[idx].username, 'Password reset by Super Admin.');
     return { success: true, data: true };
   } catch (err) {
     return { success: false, code: 'FORBIDDEN', error: (err as Error).message };

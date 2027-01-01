@@ -38,6 +38,33 @@ function hashUserPassword_(password, salt) {
 }
 
 /**
+ * Verifies the Primary Super Admin password against ADMIN_ACCESS_HASH.
+ * Supports both legacy lowercase SHA-256 hex (manual Script Property setup)
+ * and salted iterative hashes saved via UI ("v2$<salt>$<hash>").
+ */
+function verifySuperAdminPassword_(passphrase, storedValue) {
+  var raw = String(storedValue || '').trim();
+  if (!raw) return false;
+  if (raw.indexOf('v2$') === 0) {
+    var parts = raw.split('$');
+    if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
+    var computedV2 = hashUserPassword_(passphrase, parts[1]);
+    return constantTimeEquals_(computedV2, parts[2].toLowerCase());
+  }
+  var candidateHash = computeSha256Hex_(passphrase);
+  return constantTimeEquals_(candidateHash, raw.toLowerCase());
+}
+
+/**
+ * Encodes a new Primary Super Admin password as "v2$<salt>$<hash>".
+ */
+function createSuperAdminPasswordHash_(newPassword) {
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  var hash = hashUserPassword_(newPassword, salt);
+  return 'v2$' + salt + '$' + hash;
+}
+
+/**
  * Neutralizes spreadsheet formula injection attacks (DDE/CSV injection).
  */
 function escapeFormulaCell_(value) {
@@ -204,7 +231,7 @@ function authenticateAdmin_(payload) {
   var props = PropertiesService.getScriptProperties();
   var configuredUsername = String(props.getProperty('ADMIN_USERNAME') || '').trim();
   var allowlistRaw = String(props.getProperty('ADMIN_EMAIL_ALLOWLIST') || '');
-  var expectedHash = String(props.getProperty('ADMIN_ACCESS_HASH') || '').trim().toLowerCase();
+  var expectedHash = String(props.getProperty('ADMIN_ACCESS_HASH') || '').trim();
   var sessionSecret = String(props.getProperty('ADMIN_SESSION_SECRET') || '').trim();
 
   if ((!configuredUsername && !allowlistRaw) || !expectedHash || !sessionSecret) {
@@ -243,8 +270,7 @@ function authenticateAdmin_(payload) {
 
   // 1. Check Primary Super Admin (Script Properties)
   if (matchesSuperUsername || matchesEmailAllowlist) {
-    var candidateHash = computeSha256Hex_(passphrase);
-    if (!constantTimeEquals_(candidateHash, expectedHash)) {
+    if (!verifySuperAdminPassword_(passphrase, expectedHash)) {
       cache.put(failKey, String(failCount + 1), 900);
       return {
         success: false,
@@ -368,14 +394,18 @@ function requireAdminSession_(sessionToken) {
   return requireAdminSessionObj_(sessionToken).email;
 }
 
-function requirePermission_(sessionToken, permission) {
+function requirePermissionObj_(sessionToken, permission) {
   var sess = requireAdminSessionObj_(sessionToken);
   if (sess.role === 'super_admin' || sess.permissions.indexOf(permission) !== -1) {
-    return sess.email;
+    return sess;
   }
   var err = new Error('Access denied: missing permission "' + permission + '".');
   err.code = 'FORBIDDEN';
   throw err;
+}
+
+function requirePermission_(sessionToken, permission) {
+  return requirePermissionObj_(sessionToken, permission).email;
 }
 
 function revokeAdminSession_(sessionToken) {
