@@ -529,3 +529,172 @@ function deleteAdminUser_(payload, actor) {
     lock.releaseLock();
   }
 }
+
+// ==================== PUBLIC SELF-SERVICE REPORT LOOKUP ====================
+
+/**
+ * Allows a teacher/staff member to look up their own submitted report(s)
+ * by exact Reference Number (PTN-YYYY-000001) or 10-digit Mobile Number.
+ * Requires Cloudflare Turnstile verification + rate limiting and returns a
+ * short-lived scoped lookupToken to retrieve private screenshots safely.
+ */
+function lookupPublicReports_(payload) {
+  var queryType = String((payload && payload.queryType) || '').trim().toLowerCase();
+  var rawQuery = String((payload && payload.queryValue) || '').trim();
+  var turnstileToken = String((payload && payload.turnstileToken) || '').trim();
+
+  if (queryType !== 'reference' && queryType !== 'mobile') {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: 'Please choose Reference Number or Mobile Number.',
+    };
+  }
+
+  var normalizedQuery = '';
+  if (queryType === 'reference') {
+    normalizedQuery = rawQuery.toUpperCase();
+    if (!/^PTN-\d{4}-\d{6}$/.test(normalizedQuery)) {
+      return {
+        success: false,
+        code: 'VALIDATION_FAILED',
+        error: 'Enter a valid reference number (example: PTN-2026-000001).',
+      };
+    }
+  } else {
+    normalizedQuery = rawQuery.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(normalizedQuery)) {
+      return {
+        success: false,
+        code: 'VALIDATION_FAILED',
+        error: 'Enter a valid 10-digit mobile number.',
+      };
+    }
+  }
+
+  var rateCheck = checkLookupRateLimit_(queryType + ':' + normalizedQuery);
+  if (!rateCheck.allowed) {
+    return {
+      success: false,
+      code: 'RATE_LIMITED',
+      error: rateCheck.error,
+    };
+  }
+
+  var turnstile = verifyTurnstile(turnstileToken, 'track_status');
+  if (!turnstile.success) {
+    return {
+      success: false,
+      code: 'TURNSTILE_FAILED',
+      error: turnstile.error,
+    };
+  }
+
+  var allReports = getAllReports_();
+  var matched = allReports.filter(function (r) {
+    if (queryType === 'reference') {
+      return String(r.referenceNo || '').toUpperCase() === normalizedQuery;
+    }
+    return String(r.mobileNumber || '').replace(/\D/g, '') === normalizedQuery;
+  });
+
+  if (matched.length === 0) {
+    return {
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'No report was found matching your details. Please check and try again.',
+    };
+  }
+
+  // Cap mobile lookups to newest 20 reports
+  var limited = matched.slice(0, 20);
+  var allowedRefs = limited.map(function (r) {
+    return r.referenceNo;
+  });
+  var lookupToken = issueLookupToken_(allowedRefs);
+
+  // Strip internal Drive IDs & direct Drive URLs from public response
+  var publicRecords = limited.map(function (r) {
+    return {
+      referenceNo: r.referenceNo,
+      submissionDate: r.submissionDate,
+      teacherName: r.teacherName,
+      mobileNumber: r.mobileNumber,
+      emailId: r.emailId,
+      gender: r.gender,
+      category: r.category,
+      teacherType: r.teacherType,
+      otherTeacherType: r.otherTeacherType,
+      udiseCode: r.udiseCode,
+      schoolName: r.schoolName,
+      block: r.block,
+      submissionStatus: r.submissionStatus,
+      adminRemarks: r.adminRemarks,
+      lastUpdated: r.lastUpdated,
+      problemDescription: r.problemDescription,
+      problemType: r.problemType,
+      hasScreenshot: Boolean(r.screenshotFileId),
+    };
+  });
+
+  return {
+    success: true,
+    data: {
+      reports: publicRecords,
+      lookupToken: lookupToken,
+    },
+  };
+}
+
+/**
+ * Streams a private screenshot for a report previously verified by lookupPublicReports_.
+ * Resolves the Drive fileId exclusively from Google Sheets (never trusts client fileId).
+ */
+function getPublicReportScreenshot_(payload) {
+  var referenceNo = String((payload && payload.referenceNo) || '').trim().toUpperCase();
+  var lookupToken = String((payload && payload.lookupToken) || '').trim();
+
+  if (!/^PTN-\d{4}-\d{6}$/.test(referenceNo) || !lookupToken) {
+    return {
+      success: false,
+      code: 'UNAUTHORIZED',
+      error: 'Lookup session expired. Please search for your report again.',
+    };
+  }
+
+  if (!verifyLookupTokenForRef_(lookupToken, referenceNo)) {
+    return {
+      success: false,
+      code: 'UNAUTHORIZED',
+      error: 'Lookup session expired or invalid. Please search for your report again.',
+    };
+  }
+
+  var rateCheck = checkPublicScreenshotRateLimit_(referenceNo);
+  if (!rateCheck.allowed) {
+    return {
+      success: false,
+      code: 'RATE_LIMITED',
+      error: rateCheck.error,
+    };
+  }
+
+  var allReports = getAllReports_();
+  var found = null;
+  for (var i = 0; i < allReports.length; i++) {
+    if (String(allReports[i].referenceNo || '').toUpperCase() === referenceNo) {
+      found = allReports[i];
+      break;
+    }
+  }
+
+  if (!found || !found.screenshotFileId) {
+    return {
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'Screenshot not available for this report.',
+    };
+  }
+
+  return getPublicScreenshotByFileId_(found.screenshotFileId);
+}

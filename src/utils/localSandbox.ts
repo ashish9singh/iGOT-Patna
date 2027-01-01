@@ -7,6 +7,8 @@ import {
   type AdminUserRecord,
   type ApiResponse,
   type DashboardStatistics,
+  type PublicLookupResult,
+  type PublicReportRecord,
   type ReportFormValues,
   type ReportSearchFilters,
   type ReportStatus,
@@ -891,4 +893,106 @@ export function deleteSandboxAdminUser(token: string, username: string): ApiResp
   } catch (err) {
     return { success: false, code: 'FORBIDDEN', error: (err as Error).message };
   }
+}
+
+const sandboxLookupTokens = new Map<string, { allowedRefs: string[]; expiresAtMs: number }>();
+
+export function lookupSandboxPublicReports(
+  queryType: 'reference' | 'mobile',
+  queryValue: string,
+): ApiResponse<PublicLookupResult> {
+  const raw = queryValue.trim();
+  const normalized = queryType === 'reference' ? raw.toUpperCase() : raw.replace(/\D/g, '');
+  if (queryType === 'reference' && !/^PTN-\d{4}-\d{6}$/.test(normalized)) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: 'Enter a valid reference number (example: PTN-2026-000001).',
+    };
+  }
+  if (queryType === 'mobile' && !/^[6-9]\d{9}$/.test(normalized)) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: 'Enter a valid 10-digit mobile number.',
+    };
+  }
+
+  const reports = readJson<TeacherReport[]>(REPORTS_KEY, []);
+  const matched = reports
+    .filter((r) =>
+      queryType === 'reference'
+        ? r.referenceNo.toUpperCase() === normalized
+        : r.mobileNumber.replace(/\D/g, '') === normalized,
+    )
+    .slice(0, 20);
+
+  if (matched.length === 0) {
+    return {
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'No report was found matching your details. Please check and try again.',
+    };
+  }
+
+  const lookupToken = generateRandomHex(24);
+  sandboxLookupTokens.set(lookupToken, {
+    allowedRefs: matched.map((r) => r.referenceNo),
+    expiresAtMs: Date.now() + 15 * 60 * 1000,
+  });
+
+  const publicRecords: PublicReportRecord[] = matched.map((r) => ({
+    referenceNo: r.referenceNo,
+    submissionDate: r.submissionDate,
+    teacherName: r.teacherName,
+    mobileNumber: r.mobileNumber,
+    emailId: r.emailId,
+    gender: r.gender,
+    category: r.category,
+    teacherType: r.teacherType,
+    otherTeacherType: r.otherTeacherType,
+    udiseCode: r.udiseCode,
+    schoolName: r.schoolName,
+    block: r.block,
+    submissionStatus: r.submissionStatus,
+    adminRemarks: r.adminRemarks,
+    lastUpdated: r.lastUpdated,
+    problemDescription: r.problemDescription,
+    problemType: r.problemType,
+    hasScreenshot: Boolean(r.screenshotFileId),
+  }));
+
+  return { success: true, data: { reports: publicRecords, lookupToken } };
+}
+
+export async function getSandboxPublicReportScreenshot(
+  referenceNo: string,
+  lookupToken: string,
+): Promise<ApiResponse<{ dataUrl: string; mimeType: string; fileName: string }>> {
+  const normalizedRef = referenceNo.trim().toUpperCase();
+  const entry = sandboxLookupTokens.get(lookupToken);
+  if (!entry || Date.now() > entry.expiresAtMs || !entry.allowedRefs.includes(normalizedRef)) {
+    return {
+      success: false,
+      code: 'UNAUTHORIZED',
+      error: 'Lookup session expired or invalid. Please search again.',
+    };
+  }
+  const reports = readJson<TeacherReport[]>(REPORTS_KEY, []);
+  const found = reports.find((r) => r.referenceNo.toUpperCase() === normalizedRef);
+  if (!found || !found.screenshotFileId) {
+    return { success: false, code: 'NOT_FOUND', error: 'Screenshot not available.' };
+  }
+  const record = await getScreenshotRecord(found.screenshotFileId);
+  if (!record) {
+    return { success: false, code: 'NOT_FOUND', error: 'Screenshot file not found.' };
+  }
+  return {
+    success: true,
+    data: {
+      dataUrl: `data:${record.mimeType};base64,${record.base64Data}`,
+      mimeType: record.mimeType,
+      fileName: record.fileName,
+    },
+  };
 }

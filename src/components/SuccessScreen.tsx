@@ -8,9 +8,10 @@ interface SuccessScreenProps {
   language: Language;
   result: SubmissionResult;
   onClose: () => void;
+  onTrackStatus?: () => void;
 }
 
-export function SuccessScreen({ language, result, onClose }: SuccessScreenProps) {
+export function SuccessScreen({ language, result, onClose, onTrackStatus }: SuccessScreenProps) {
   const isHi = language === 'hi';
   const [copied, setCopied] = useState(false);
 
@@ -90,7 +91,16 @@ export function SuccessScreen({ language, result, onClose }: SuccessScreenProps)
             : 'Please save this reference number for follow-up communication with the Patna District Education Office.'}
         </p>
 
-        <div className="mt-7">
+        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+          {onTrackStatus && (
+            <button
+              type="button"
+              onClick={onTrackStatus}
+              className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-[#0F2A4A] bg-white border border-[#0F2A4A] rounded-md hover:bg-[#E8EEF5] transition-colors min-h-[44px]"
+            >
+              {isHi ? 'रिपोर्ट स्थिति देखें' : 'Track Report Status'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { UI_TEXT, type Language } from '../i18n/translations';
 
-export type ActiveRoute = 'report' | 'admin';
+export type ActiveRoute = 'report' | 'track' | 'admin';
 
 interface PortalHeaderProps {
   activeRoute: ActiveRoute;
@@ -23,12 +23,12 @@ export function PortalHeader({
       <div className="h-[3px] w-full civic-accent-rule" aria-hidden="true" />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-3 sm:gap-6 py-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-5 py-3">
           {/* Brand Zone */}
           <button
             type="button"
             onClick={() => onNavigate('report')}
-            className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#163A66] rounded"
+            className="flex items-center gap-2 sm:gap-3 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#163A66] rounded"
           >
             <div
               className="w-9 h-9 rounded-md bg-[#0F2A4A] text-white flex items-center justify-center shrink-0"
@@ -47,13 +47,13 @@ export function PortalHeader({
             </div>
           </button>
 
-          {/* Clean Public Navigation: Language Switch + Admin Login only */}
-          <nav className="flex items-center gap-3 sm:gap-5 shrink-0" aria-label="Primary navigation">
-            {activeRoute === 'admin' && (
+          {/* Clean Public Navigation: Track Status + Language Switch + Admin Login */}
+          <nav className="flex items-center gap-2 sm:gap-3 shrink-0" aria-label="Primary navigation">
+            {activeRoute !== 'report' && (
               <button
                 type="button"
                 onClick={() => onNavigate('report')}
-                className="hidden sm:inline-block text-sm font-medium text-slate-600 hover:text-[#0F2A4A] whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent transition-colors"
+                className="hidden md:inline-block text-sm font-medium text-slate-600 hover:text-[#0F2A4A] whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent transition-colors"
               >
                 {t.navReport}
               </button>
@@ -61,8 +61,20 @@ export function PortalHeader({
 
             <button
               type="button"
+              onClick={() => onNavigate('track')}
+              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                activeRoute === 'track'
+                  ? 'bg-[#EEF2F7] border-[#0F2A4A] text-[#0F2A4A]'
+                  : 'bg-white border-[#163A66] text-[#163A66] hover:bg-[#F4F6FA]'
+              }`}
+            >
+              {t.navTrack}
+            </button>
+
+            <button
+              type="button"
               onClick={() => onLanguageChange(language === 'hi' ? 'en' : 'hi')}
-              className="px-2.5 py-1.5 text-xs font-semibold text-[#0F2A4A] bg-[#F4F6FA] border border-slate-300 rounded-md hover:bg-[#E8EEF5] whitespace-nowrap shrink-0 transition-colors"
+              className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-[#0F2A4A] bg-[#F4F6FA] border border-slate-300 rounded-md hover:bg-[#E8EEF5] whitespace-nowrap shrink-0 transition-colors"
               aria-label="भाषा बदलें / Switch language"
             >
               {language === 'hi' ? 'English' : 'हिन्दी'}
@@ -71,7 +83,7 @@ export function PortalHeader({
             <button
               type="button"
               onClick={() => onNavigate('admin')}
-              className={`px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors ${
                 activeRoute === 'admin'
                   ? 'bg-[#091729] text-white'
                   : 'bg-[#0F2A4A] text-white hover:bg-[#163A66]'

@@ -73,9 +73,15 @@ function doPost(e) {
     var sessionToken = String(request.sessionToken || '').trim();
 
     switch (action) {
-      // ---------------- PUBLIC ENDPOINT ----------------
+      // ---------------- PUBLIC ENDPOINTS ----------------
       case 'submitReport':
         return handlePublicSubmission_(payload);
+
+      case 'lookupPublicReports':
+        return buildJsonResponse(lookupPublicReports_(payload));
+
+      case 'getPublicReportScreenshot':
+        return buildJsonResponse(getPublicReportScreenshot_(payload));
 
       // ---------------- ADMIN AUTH ----------------
       case 'adminLogin':
@@ -217,7 +223,7 @@ function handlePublicSubmission_(payload) {
   }
 
   // 3. Verify Cloudflare Turnstile token on backend
-  var turnstile = verifyTurnstile(payload.turnstileToken);
+  var turnstile = verifyTurnstile(payload.turnstileToken, 'submit_report');
   if (!turnstile.success) {
     return buildJsonResponse({
       success: false,

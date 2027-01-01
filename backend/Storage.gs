@@ -120,6 +120,42 @@ function generateSecureScreenshotAccess(fileId, referenceNo, adminEmail) {
   };
 }
 
+/**
+ * Reads a strictly root-confined private screenshot for a verified self-service
+ * report lookup (caller must already have validated the scoped lookupToken and
+ * resolved fileId from the authoritative Teacher_Reports row).
+ */
+function getPublicScreenshotByFileId_(fileId) {
+  var cleanedId = String(fileId || '').trim();
+  if (!cleanedId || !/^[a-zA-Z0-9_-]{10,80}$/.test(cleanedId)) {
+    return { success: false, error: 'Invalid screenshot reference.' };
+  }
+
+  var file;
+  try {
+    file = DriveApp.getFileById(cleanedId);
+  } catch (err) {
+    return { success: false, error: 'Screenshot file is currently unavailable.' };
+  }
+
+  if (!isDescendantOfRoot_(file)) {
+    return { success: false, error: 'Access denied: File is outside portal storage.' };
+  }
+
+  var blob = file.getBlob();
+  var mimeType = blob.getContentType();
+  var base64Data = Utilities.base64Encode(blob.getBytes());
+
+  return {
+    success: true,
+    data: {
+      dataUrl: 'data:' + mimeType + ';base64,' + base64Data,
+      mimeType: mimeType,
+      fileName: file.getName(),
+    },
+  };
+}
+
 function isDescendantOfRoot_(file) {
   var rootId = getDriveRootFolder_().getId();
   var queue = [];

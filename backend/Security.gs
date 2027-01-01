@@ -110,7 +110,7 @@ function constantTimeEquals_(a, b) {
 /**
  * Verifies Cloudflare Turnstile response token on the backend.
  */
-function verifyTurnstile(token) {
+function verifyTurnstile(token, expectedActionOverride) {
   var props = PropertiesService.getScriptProperties();
   var secretKey = String(props.getProperty('TURNSTILE_SECRET_KEY') || '').trim();
 
@@ -160,7 +160,10 @@ function verifyTurnstile(token) {
     };
   }
 
-  var expectedAction = String(props.getProperty('TURNSTILE_EXPECTED_ACTION') || '').trim();
+  var configuredAction = String(props.getProperty('TURNSTILE_EXPECTED_ACTION') || '').trim();
+  var expectedAction = configuredAction
+    ? String(expectedActionOverride || configuredAction).trim()
+    : '';
   if (expectedAction && result.action !== expectedAction) {
     return {
       success: false,
@@ -220,6 +223,76 @@ function recordRateLimitHit_(mobileNumber, emailId) {
 
   cache.put(mobileKey, String(mCount), 3600);
   cache.put(emailKey, String(eCount), 3600);
+}
+
+var LOOKUP_TTL_SECONDS = 15 * 60; // 15 minutes
+
+function checkLookupRateLimit_(queryValue) {
+  var cache = CacheService.getScriptCache();
+  var key = 'lkp_rl_' + computeSha256Hex_(String(queryValue || '').toLowerCase()).substring(0, 20);
+  var count = parseInt(cache.get(key) || '0', 10);
+  if (count >= 15) {
+    return {
+      allowed: false,
+      error: 'Too many status lookup attempts. Please wait a few minutes and try again.',
+    };
+  }
+  cache.put(key, String(count + 1), 600);
+  return { allowed: true };
+}
+
+function checkPublicScreenshotRateLimit_(referenceNo) {
+  var cache = CacheService.getScriptCache();
+  var key = 'lkp_img_' + computeSha256Hex_(String(referenceNo || '').toUpperCase()).substring(0, 20);
+  var count = parseInt(cache.get(key) || '0', 10);
+  if (count >= 30) {
+    return {
+      allowed: false,
+      error: 'Too many screenshot requests for this report. Please wait a few minutes.',
+    };
+  }
+  cache.put(key, String(count + 1), 600);
+  return { allowed: true };
+}
+
+function getLookupSecret_() {
+  var props = PropertiesService.getScriptProperties();
+  return (
+    String(props.getProperty('ADMIN_SESSION_SECRET') || '').trim() ||
+    String(props.getProperty('SPREADSHEET_ID') || '').trim() ||
+    'ptn-lookup'
+  );
+}
+
+function issueLookupToken_(allowedRefs) {
+  var token = Utilities.getUuid() + '-' + Utilities.getUuid();
+  var tokenKey = 'lkpt_' + computeSha256Hex_(token + getLookupSecret_()).substring(0, 40);
+  CacheService.getScriptCache().put(
+    tokenKey,
+    JSON.stringify({
+      allowedRefs: allowedRefs,
+      expiresAtMs: Date.now() + LOOKUP_TTL_SECONDS * 1000,
+    }),
+    LOOKUP_TTL_SECONDS
+  );
+  return token;
+}
+
+function verifyLookupTokenForRef_(lookupToken, referenceNo) {
+  var cleaned = String(lookupToken || '').trim();
+  if (!cleaned) return false;
+  var tokenKey = 'lkpt_' + computeSha256Hex_(cleaned + getLookupSecret_()).substring(0, 40);
+  var raw = CacheService.getScriptCache().get(tokenKey);
+  if (!raw) return false;
+  try {
+    var parsed = JSON.parse(raw);
+    if (!parsed || Date.now() > parsed.expiresAtMs || !Array.isArray(parsed.allowedRefs)) {
+      return false;
+    }
+    return parsed.allowedRefs.indexOf(referenceNo) !== -1;
+  } catch (err) {
+    return false;
+  }
 }
 
 /**

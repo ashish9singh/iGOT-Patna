@@ -7,6 +7,7 @@ import {
   type ApiResponse,
   type BackendConnectionConfig,
   type DashboardStatistics,
+  type PublicLookupResult,
   type ReportFormValues,
   type ReportSearchFilters,
   type ReportStatus,
@@ -20,11 +21,13 @@ import {
   deleteSandboxAdminUser,
   getSandboxAuditLogs,
   getSandboxDashboardStats,
+  getSandboxPublicReportScreenshot,
   getSandboxScreenshot,
   listSandboxAdminUsers,
   loginSandboxAdmin,
   logoutSandboxAdmin,
   logSandboxExport,
+  lookupSandboxPublicReports,
   resetSandboxAdminUserPassword,
   searchSandboxReports,
   submitReportSandbox,
@@ -447,4 +450,34 @@ export async function deleteAdminUser(
     return postToGas<boolean>('deleteAdminUser', { username }, session.token);
   }
   return deleteSandboxAdminUser(session.token, username);
+}
+
+export async function lookupPublicReports(
+  queryType: 'reference' | 'mobile',
+  queryValue: string,
+  turnstileToken: string,
+): Promise<ApiResponse<PublicLookupResult>> {
+  const { mode } = getBackendConfig();
+  if (mode === 'gas') {
+    return postToGas<PublicLookupResult>('lookupPublicReports', {
+      queryType,
+      queryValue,
+      turnstileToken,
+    });
+  }
+  return lookupSandboxPublicReports(queryType, queryValue);
+}
+
+export async function fetchPublicReportScreenshot(
+  referenceNo: string,
+  lookupToken: string,
+): Promise<ApiResponse<{ dataUrl: string; mimeType: string; fileName: string }>> {
+  const { mode } = getBackendConfig();
+  if (mode === 'gas') {
+    return postToGas<{ dataUrl: string; mimeType: string; fileName: string }>(
+      'getPublicReportScreenshot',
+      { referenceNo, lookupToken },
+    );
+  }
+  return getSandboxPublicReportScreenshot(referenceNo, lookupToken);
 }

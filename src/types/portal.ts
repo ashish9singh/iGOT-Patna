@@ -153,6 +153,32 @@ export interface SubmissionResult {
   status: ReportStatus;
 }
 
+export interface PublicReportRecord {
+  referenceNo: string;
+  submissionDate: string;
+  teacherName: string;
+  mobileNumber: string;
+  emailId: string;
+  gender: GenderOption;
+  category: CategoryOption;
+  teacherType: TeacherTypeOption;
+  otherTeacherType: string;
+  udiseCode: string;
+  schoolName: string;
+  block: string;
+  submissionStatus: ReportStatus;
+  adminRemarks: string;
+  lastUpdated: string;
+  problemDescription: string;
+  problemType: string;
+  hasScreenshot: boolean;
+}
+
+export interface PublicLookupResult {
+  reports: PublicReportRecord[];
+  lookupToken: string;
+}
+
 export type AdminRole = 'super_admin' | 'admin';
 
 export const ALL_ADMIN_PERMISSIONS = [

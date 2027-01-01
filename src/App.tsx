@@ -10,6 +10,7 @@ import { PortalHeader, type ActiveRoute } from './components/PortalHeader';
 import { ReportingForm } from './components/ReportingForm';
 import { SuccessScreen } from './components/SuccessScreen';
 import { ThankYouView } from './components/ThankYouView';
+import { TrackReportView } from './components/TrackReportView';
 import { WelcomeModal } from './components/WelcomeModal';
 import { UI_TEXT, type Language } from './i18n/translations';
 import type { AdminSession, SubmissionResult } from './types/portal';
@@ -91,6 +92,11 @@ export default function App() {
                 language={language}
                 result={submissionResult}
                 onClose={handleSuccessClose}
+                onTrackStatus={() => {
+                  setSubmissionResult(null);
+                  setCompletedExit(false);
+                  handleNavigate('track');
+                }}
               />
             ) : completedExit ? (
               <ThankYouView
@@ -110,6 +116,14 @@ export default function App() {
               </div>
             )}
           </>
+        )}
+
+        {activeRoute === 'track' && (
+          <TrackReportView
+            language={language}
+            turnstileSiteKey={backendConfig.turnstileSiteKey}
+            onGoToReportForm={() => handleNavigate('report')}
+          />
         )}
 
         {activeRoute === 'admin' && (
@@ -142,13 +156,20 @@ export default function App() {
             <span className="mx-2 text-slate-300" aria-hidden="true">|</span>
             <span>{t.department}</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
               onClick={() => handleNavigate('report')}
               className="hover:text-[#0F2A4A] hover:underline"
             >
               {t.footerPublic}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('track')}
+              className="hover:text-[#0F2A4A] hover:underline"
+            >
+              {t.footerTrack}
             </button>
             <button
               type="button"
